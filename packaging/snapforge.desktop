@@ -1,0 +1,59 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=SnapForge
+Name[zh_CN]=闪构 SnapForge
+GenericName=Screenshot & Annotation Tool
+GenericName[zh_CN]=截图标注工具
+Comment=Free and open-source screenshot, annotation, pin, screen recording and OCR suite
+Comment[zh_CN]=免费开源的截图 · 标注 · 贴图 · 录屏 · 取字一体化工具
+Exec=snapforge --show
+TryExec=snapforge
+Icon=snapforge
+Terminal=false
+Categories=Graphics;Qt;
+Keywords=SnapForge;snapforge;snap;shot;screenshot;screen;capture;annotate;record;recorder;ocr;pin;sticker;闪构;截图;截屏;抓屏;标注;录屏;录视频;贴图;取字;文字识别;长截图;滚动截图;
+StartupNotify=true
+StartupWMClass=SnapForge
+MimeType=image/png;image/jpeg;image/webp;image/bmp;
+Actions=CaptureRegion;CaptureWindow;CaptureFullscreen;CaptureScroll;RecordRegion;OcrRegion;Library;Settings;
+
+[Desktop Action CaptureRegion]
+Name=区域截图
+Name[en]=Capture Region
+Exec=snapforge capture --mode region
+
+[Desktop Action CaptureWindow]
+Name=窗口截图
+Name[en]=Capture Window
+Exec=snapforge capture --mode window
+
+[Desktop Action CaptureFullscreen]
+Name=全屏截图
+Name[en]=Capture Fullscreen
+Exec=snapforge capture --mode full
+
+[Desktop Action CaptureScroll]
+Name=滚动长截图
+Name[en]=Scrolling Capture
+Exec=snapforge scroll --region-picker
+
+[Desktop Action RecordRegion]
+Name=区域录屏
+Name[en]=Record Region
+Exec=snapforge record --pick-region
+
+[Desktop Action OcrRegion]
+Name=屏幕取字 (OCR)
+Name[en]=OCR Region
+Exec=snapforge ocr --pick-region
+
+[Desktop Action Library]
+Name=截图库
+Name[en]=Screenshot Library
+Exec=snapforge --show
+
+[Desktop Action Settings]
+Name=设置
+Name[en]=Settings
+Exec=snapforge --show --settings
