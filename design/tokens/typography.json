@@ -1,0 +1,61 @@
+{
+  "$schema": "snapforge.design-tokens/2.0",
+  "meta": {
+    "name": "SnapForge Typography",
+    "version": "2.0.0",
+    "spec": "docs/09-视觉设计规范v2.md §5",
+    "hardRule": "All sizes are CSS pixels. In PySide6 use QFont.setPixelSize() / QSS 'font-size: Npx'. NEVER mix pt and px: the current build sets a 10pt application font and then overrides individual labels with 8.5pt/9pt/9.5pt/12px/13px, producing six different caption sizes."
+  },
+
+  "fontStack": {
+    "sans": ["Inter", "Inter Variable", "SF Pro Text", "HarmonyOS Sans SC", "HarmonyOS Sans", "Noto Sans CJK SC", "Source Han Sans SC", "Source Han Sans CN", "Noto Sans SC", "Ubuntu", "Noto Sans", "DejaVu Sans", "sans-serif"],
+    "mono": ["JetBrains Mono", "SF Mono", "Noto Sans Mono CJK SC", "Ubuntu Mono", "DejaVu Sans Mono", "monospace"],
+    "numeric": ["Inter", "SF Pro Text", "HarmonyOS Sans SC", "Noto Sans CJK SC", "Ubuntu", "DejaVu Sans", "sans-serif"]
+  },
+
+  "fontStackNotes": {
+    "cjkFirst": "Because SnapForge's UI language is zh-CN, the family list MUST be applied with QFont.setFamilies([...]) rather than a QSS font-family string: Qt resolves the list per glyph, so Latin runs pick Inter and Han runs fall through to Noto Sans CJK SC automatically.",
+    "measuring": "Resolve availability once at startup with QFontDatabase.hasFamily() and log the resolved pair; expose it in 设置 › 高级 › 诊断.",
+    "bundling": "Ship Inter (SIL OFL 1.1) and, for CJK, do NOT bundle Noto Sans CJK (15 MB+). Depend on fonts-noto-cjk in the .deb 'Recommends' and fall back to Source Han Sans SC / WenQuanYi Micro Hei / DejaVu Sans.",
+    "weights": "Only 400 / 500 / 600 / 700 are used. Request real faces; if QFontDatabase.styles() does not contain the weight, step DOWN to the nearest available weight instead of letting Qt synthesise bold."
+  },
+
+  "scale": [
+    { "key": "display",        "px": 34, "linePx": 40, "weight": 700, "letterSpacingEm": -0.020, "tabular": true,  "usage": "倒计时 3-2-1；全屏空状态的巨型数字" },
+    { "key": "title-1",        "px": 22, "linePx": 28, "weight": 600, "letterSpacingEm": -0.010, "tabular": false, "usage": "窗口主标题（截图库、设置、OCR）" },
+    { "key": "title-2",        "px": 17, "linePx": 24, "weight": 600, "letterSpacingEm": -0.005, "tabular": false, "usage": "面板标题、设置分组标题、OCR 文本区标题" },
+    { "key": "title-3",        "px": 15, "linePx": 20, "weight": 600, "letterSpacingEm": 0,      "tabular": false, "usage": "卡片标题、对话框标题、侧栏导航项选中态" },
+    { "key": "body",           "px": 13, "linePx": 20, "weight": 400, "letterSpacingEm": 0,      "tabular": false, "usage": "正文、设置项标签、菜单项、列表行" },
+    { "key": "body-strong",    "px": 13, "linePx": 20, "weight": 600, "letterSpacingEm": 0,      "tabular": false, "usage": "按钮标签、强调正文、当前选中项" },
+    { "key": "caption",        "px": 12, "linePx": 16, "weight": 400, "letterSpacingEm": 0,      "tabular": false, "usage": "元数据副标题、缩略图说明第二行、辅助说明" },
+    { "key": "caption-strong", "px": 11, "linePx": 14, "weight": 600, "letterSpacingEm": 0.060,  "tabular": false, "usage": "分组小标题；0.06em 字距只允许用在全大写拉丁字母上，禁止用于中文" },
+    { "key": "micro",          "px": 10, "linePx": 13, "weight": 500, "letterSpacingEm": 0.020,  "tabular": false, "usage": "角标、类型胶囊、状态徽标；不允许承载句子级信息" },
+    { "key": "metric",         "px": 13, "linePx": 18, "weight": 600, "letterSpacingEm": 0.010,  "tabular": true,  "usage": "选区尺寸读数 2560 × 1386、坐标读数、放大镜色值" },
+    { "key": "metric-lg",      "px": 15, "linePx": 20, "weight": 600, "letterSpacingEm": 0.010,  "tabular": true,  "usage": "录屏计时 00:00 / 1:02:33" },
+    { "key": "mono",           "px": 12, "linePx": 16, "weight": 500, "letterSpacingEm": 0,      "tabular": true,  "usage": "OCR 文本、路径、快捷键串、十六进制色值" }
+  ],
+
+  "tabularNumerals": {
+    "_doc": "Every number that changes in place must be tabular so it does not jitter. Applied set: recording timer, selection size, cursor coordinates, zoom percentage, history counts, disk usage, slider value readouts, frame rate.",
+    "qt": "font = QFont(); font.setFeature(QFont.Tag('tnum'), 1)  # PySide6 >= 6.7; on older Qt use QFont.setStyleHint + a mono fallback",
+    "css": "font-variant-numeric: tabular-nums lining-nums;",
+    "also": "Apply QFont.Tag('cv11') when Inter is present to get the single-storey '1' that matches HarmonyOS Sans."
+  },
+
+  "cjkRules": {
+    "noSyntheticBold": "禁止伪粗体。Qt 在缺少字重时会合成粗体，中文合成粗体会糊成一团。检测不到 600/700 真字重时，改用颜色（text.primary → text.primary）或字号提升一档来表达强调。",
+    "noLetterSpacingOnCJK": "letter-spacing 只允许施加在全大写拉丁串上（caption-strong）。中文加字距会破坏方块字的等宽节奏，一律为 0。",
+    "mixedSpacing": "中文与拉丁字母/阿拉伯数字之间插入 1 个半角空格（U+0020），中文与全角标点之间不加空格。示例：'已复制 3 张图片到剪贴板'、'2560 × 1386 像素'。",
+    "punctuation": "中文正文使用全角标点（，。：；！？（）），拉丁语境与代码片段使用半角；省略号统一用 '…'（U+2026），禁止 '...'。",
+    "quotes": "中文引号使用 '「」' 作一级、'『』' 作二级；不使用英文直引号。",
+    "lineBreak": "中英混排段落使用 QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere，并在 QTextOption.setFlags 中开启 QTextOption.Flag.ShowTabsAndSpaces 之外的默认行为；禁止在数字与单位之间断行（用 U+2060 WORD JOINER 连接 '2560 × 1386'）。",
+    "baseline": "当一行同时包含 Inter 与 Noto Sans CJK SC 时，用 QFontMetricsF.height() 取较大者作为行盒高度，避免中英混排时行距忽大忽小。",
+    "ellipsis": "单行截断使用 Qt.TextElideMode.ElideRight；中文标题优先在 12 个汉字处截断并补 '…'，不要按像素硬切。"
+  },
+
+  "lineHeight": {
+    "_doc": "QSS has no line-height property. Two supported recipes.",
+    "singleLine": "label.setMinimumHeight(round(font_px * ratio)); ratio: display 1.18, title 1.33, body 1.54, caption 1.33, micro 1.30",
+    "multiLine": "QTextDocument + QTextBlockFormat.setLineHeight(linePx, QTextBlockFormat.LineHeightTypes.FixedHeight.value); never rely on QLabel word wrap for >= 3 lines of Chinese."
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "$schema": "snapforge.design-tokens/2.0",
+  "meta": {
+    "name": "SnapForge Motion",
+    "version": "2.0.0",
+    "spec": "docs/09-视觉设计规范v2.md §7",
+    "reducedMotion": "When accessibility.reducedMotion is true, every duration below is multiplied by motion.reducedMotionScale (0.0) EXCEPT the entries flagged 'essential'. Cross-fades with duration <= 90ms are allowed to remain; position, scale and spring animations are removed entirely."
+  },
+
+  "duration": {
+    "instant":    { "ms": 0,   "usage": "状态色切换、hover 底色（用 90ms 亦可）" },
+    "micro":      { "ms": 90,  "usage": "按钮按下反馈、图标颜色变化、复选框勾选" },
+    "fast":       { "ms": 140, "usage": "hover 抬升、tooltip 淡入、菜单项高亮" },
+    "base":       { "ms": 200, "usage": "工具条出现/消失、Toast 进出、贴图出现" },
+    "moderate":   { "ms": 280, "usage": "弹出层展开、属性面板展开、详情面板滑入" },
+    "slow":       { "ms": 400, "usage": "窗口/页面切换、设置分类切换、空状态入场" },
+    "deliberate": { "ms": 560, "usage": "倒计时数字切换、录屏完成面板入场" },
+    "cinematic":  { "ms": 800, "usage": "首次启动的品牌引导（唯一允许超过 600ms 的场景）" }
+  },
+
+  "easing": {
+    "_doc": "css is the reference curve; qt is the exact PySide6 equivalent. Where qt is BezierSpline use QEasingCurve.addCubicBezierSpline(c1x, c1y, c2x, c2y).",
+    "standard":   { "css": "cubic-bezier(0.2, 0, 0, 1)",      "qt": "QEasingCurve.Type.BezierSpline", "control": [0.2, 0.0, 0.0, 1.0], "usage": "默认：元素在屏幕内移动、尺寸变化" },
+    "decelerate": { "css": "cubic-bezier(0.05, 0.7, 0.1, 1)",  "qt": "QEasingCurve.Type.BezierSpline", "control": [0.05, 0.7, 0.1, 1.0], "usage": "入场：淡入 + 从外部进入" },
+    "accelerate": { "css": "cubic-bezier(0.3, 0, 0.8, 0.15)",  "qt": "QEasingCurve.Type.BezierSpline", "control": [0.3, 0.0, 0.8, 0.15], "usage": "出场：淡出 + 向外部离开" },
+    "sharp":      { "css": "cubic-bezier(0.4, 0, 0.6, 1)",     "qt": "QEasingCurve.Type.InOutCubic", "usage": "可逆的双向过渡（展开/收起）" },
+    "linear":     { "css": "linear",                            "qt": "QEasingCurve.Type.Linear", "usage": "进度条、录制脉冲的相位、循环动画" },
+    "spring-soft":{ "css": "spring(stiffness 180, damping 22)","qt": "QEasingCurve.Type.OutBack", "amplitude": 1.06, "usage": "贴图出现、卡片选中" },
+    "spring-snap":{ "css": "spring(stiffness 320, damping 26)","qt": "QEasingCurve.Type.OutBack", "amplitude": 1.14, "usage": "工具条吸附到选区边缘、手柄回弹" }
+  },
+
+  "animation": [
+    { "key": "toolbar.appear",   "duration": "base",     "easing": "decelerate", "essential": false,
+      "from": "opacity 0, scale 0.94, offset (0, -6) toward the anchor edge", "to": "opacity 1, scale 1, offset 0",
+      "transformOrigin": "the toolbar edge nearest the selection; if the toolbar sits BELOW the selection the origin is 'top center' and it rises 6px; ABOVE -> 'bottom center', falls 6px; RIGHT -> 'left center', slides -6px; LEFT -> 'right center', slides +6px" },
+    { "key": "toolbar.disappear","duration": "fast",     "easing": "accelerate", "essential": false,
+      "from": "opacity 1, scale 1", "to": "opacity 0, scale 0.96", "transformOrigin": "same rule as toolbar.appear" },
+    { "key": "toolbar.follow",   "duration": "micro",    "easing": "spring-snap", "essential": false,
+      "from": "previous position", "to": "new anchor position", "note": "只做位置插值，不重新播放入场动画；拖拽选区的过程中每帧调用，帧率不足时直接 setpos 不做动画" },
+    { "key": "marquee.draw",     "duration": "instant",  "easing": "linear", "essential": true,
+      "note": "选框必须逐帧跟手，禁止插值；只有选区四角的手柄在 mouseRelease 时做一次 spring-snap 回弹" },
+    { "key": "magnifier.appear", "duration": "micro",    "easing": "decelerate", "essential": false,
+      "from": "opacity 0, scale 0.90", "to": "opacity 1, scale 1", "transformOrigin": "the panel corner closest to the cursor" },
+    { "key": "magnifier.content","duration": "instant",  "easing": "linear", "essential": true, "note": "放大镜内容逐帧刷新，不做缓动" },
+    { "key": "window.highlight", "duration": "base",     "easing": "standard", "essential": false,
+      "note": "切换到新的候选窗口时，描边与填充淡入 200ms；同一窗口不重复播放。脉冲：透明度 0.10 -> 0.18 -> 0.10，周期 1600ms，仅播放 2 次后停在 0.14" },
+    { "key": "hintline.swap",    "duration": "fast",     "easing": "standard", "essential": false,
+      "note": "提示文字变化时整条胶囊做一次 140ms 的交叉淡入，高度不变，避免跳动" },
+    { "key": "toast.in",         "duration": "base",     "easing": "decelerate", "essential": false,
+      "from": "opacity 0, translateY(+12px)", "to": "opacity 1, translateY(0)", "transformOrigin": "bottom right" },
+    { "key": "toast.out",        "duration": "fast",     "easing": "accelerate", "essential": false,
+      "from": "opacity 1, translateY(0)", "to": "opacity 0, translateY(+8px)" },
+    { "key": "toast.stack",      "duration": "base",     "easing": "standard", "essential": false,
+      "note": "新 Toast 插入时，上方已有的 Toast 整体上移 8px + 自身高度" },
+    { "key": "pin.appear",       "duration": "base",     "easing": "spring-soft", "essential": false,
+      "from": "opacity 0, scale 0.92", "to": "opacity 1, scale 1", "transformOrigin": "center of the pinned image" },
+    { "key": "pin.strip",        "duration": "fast",     "easing": "decelerate", "essential": false,
+      "from": "opacity 0, translateY(-4px)", "to": "opacity 1, translateY(0)", "transformOrigin": "top right" },
+    { "key": "pin.close",        "duration": "fast",     "easing": "accelerate", "essential": false,
+      "from": "opacity 1, scale 1", "to": "opacity 0, scale 0.96" },
+    { "key": "library.cardHover", "duration": "fast",    "easing": "standard", "essential": false,
+      "note": "抬升 e1 -> e2（阴影层 alpha 插值），缩略图 scale 1 -> 1.015，悬停操作条 140ms 淡入" },
+    { "key": "library.select",   "duration": "micro",    "easing": "standard", "essential": false,
+      "note": "选中环 0 -> 2px 用描边宽度插值而非缩放，避免抖动；勾选徽标 spring-snap 弹出" },
+    { "key": "library.detail",   "duration": "moderate", "easing": "decelerate", "essential": false,
+      "from": "opacity 0, translateX(+16px)", "to": "opacity 1, translateX(0)", "transformOrigin": "right center" },
+    { "key": "settings.page",    "duration": "slow",     "easing": "sharp", "essential": false,
+      "from": "opacity 0, translateY(+8px)", "to": "opacity 1, translateY(0)", "note": "分类切换；不左右滑动，避免来回切换时方向感混乱" },
+    { "key": "record.pulse",     "duration": "linear-1200","easing": "linear", "essential": false,
+      "note": "红点外圈半径 6 -> 11px、alpha 0.40 -> 0，周期 1200ms 无限循环；红点本身只做 alpha 1.0 <-> 0.45，周期 1200ms" },
+    { "key": "record.start",     "duration": "moderate", "easing": "decelerate", "essential": false,
+      "note": "选区边框四角括号从中心向外展开 280ms；控制条从底部滑入 12px" },
+    { "key": "countdown.tick",   "duration": "deliberate","easing": "spring-soft", "essential": false,
+      "note": "数字 3->2->1：旧数字 240ms 淡出并放大到 1.12，新数字 320ms 从 0.86 弹入；外圈进度环用 linear 1000ms 走完一圈" },
+    { "key": "progress.determinate","duration": "fast",  "easing": "standard", "essential": true,
+      "note": "进度条宽度插值 140ms；不确定态用 linear 1400ms 的 40% 宽滑块循环" },
+    { "key": "focus.ring",       "duration": "micro",    "easing": "standard", "essential": true,
+      "note": "焦点环用 2px 描边的 alpha 0 -> 1，不做缩放" }
+  ],
+
+  "reducedMotionScale": 0.0,
+  "reducedMotionKeep": ["marquee.draw", "magnifier.content", "progress.determinate", "focus.ring", "record.pulse"]
+}

@@ -1,0 +1,58 @@
+{
+  "$schema": "snapforge.design-tokens/2.0",
+  "meta": {
+    "name": "SnapForge Annotation Palette",
+    "version": "2.0.0",
+    "spec": "docs/09-视觉设计规范v2.md §4.9",
+    "engineeringRule": "Every 'base' colour is solved to sit inside WCAG relative-luminance [0.10, 0.30]. That band is the exact intersection of '>= 3:1 against pure white' and '>= 3:1 against pure black', so the palette is legible on a white document and on a black terminal without any outline. Verified minimum in the set is 3.10:1 (芥黄 vs #FFFFFF).",
+    "slots": 10,
+    "grid": "5 columns x 2 rows, warm -> cool, serpentine",
+    "luminanceTiers": [0.106, 0.112, 0.150, 0.160, 0.198, 0.205, 0.235, 0.250, 0.253, 0.289]
+  },
+
+  "palette": [
+    { "slot": 1, "key": "vermilion", "name": "朱砂", "hue": 27,  "base": "#CA312E", "bright": "#FFB1A1", "relLum": 0.150, "vsWhite": 5.26, "vsBlack": 3.99, "deutan": "#7A7A20", "protan": "#565630", "tritan": "#969600" },
+    { "slot": 2, "key": "amber",     "name": "琥珀", "hue": 62,  "base": "#DA6900", "bright": "#FFB630", "relLum": 0.250, "vsWhite": 3.50, "vsBlack": 6.00, "deutan": "#969600", "protan": "#7D7D07", "tritan": "#ACAC00" },
+    { "slot": 3, "key": "citron",    "name": "芥黄", "hue": 96,  "base": "#B58D00", "bright": "#E8C000", "relLum": 0.289, "vsWhite": 3.10, "vsBlack": 6.77, "deutan": "#9B9B00", "protan": "#939303", "tritan": "#A3A300" },
+    { "slot": 4, "key": "moss",      "name": "苔绿", "hue": 142, "base": "#108F01", "bright": "#6DDB63", "relLum": 0.198, "vsWhite": 4.24, "vsBlack": 4.95, "deutan": "#7A7A13", "protan": "#888800", "tritan": "#6969E9" },
+    { "slot": 5, "key": "pine",      "name": "松绿", "hue": 168, "base": "#006A39", "bright": "#00DEA2", "relLum": 0.106, "vsWhite": 6.73, "vsBlack": 3.12, "deutan": "#575738", "protan": "#616136", "tritan": "#4A4AB2" },
+    { "slot": 6, "key": "teal",      "name": "青碧", "hue": 205, "base": "#0097B1", "bright": "#00D8EE", "relLum": 0.253, "vsWhite": 3.46, "vsBlack": 6.06, "deutan": "#8282AF", "protan": "#9090AE", "tritan": "#6F6FFF" },
+    { "slot": 7, "key": "indigo",    "name": "靛蓝", "hue": 248, "base": "#005BBF", "bright": "#50D1FF", "relLum": 0.112, "vsWhite": 6.46, "vsBlack": 3.25, "deutan": "#4C4CBE", "protan": "#5555BE", "tritan": "#4040EA" },
+    { "slot": 8, "key": "violet",    "name": "紫罗兰","hue": 287, "base": "#8671F5", "bright": "#CBBAFF", "relLum": 0.235, "vsWhite": 3.69, "vsBlack": 5.69, "deutan": "#7878F5", "protan": "#7474F5", "tritan": "#7C7CD9" },
+    { "slot": 9, "key": "magenta",   "name": "品红", "hue": 332, "base": "#B340A7", "bright": "#FFA3FF", "relLum": 0.160, "vsWhite": 4.99, "vsBlack": 4.21, "deutan": "#7272A5", "protan": "#5757A7", "tritan": "#898900" },
+    { "slot": 10,"key": "rose",      "name": "胭脂", "hue": 8,   "base": "#DC446F", "bright": "#FFACCE", "relLum": 0.205, "vsWhite": 4.12, "vsBlack": 5.10, "deutan": "#8A8A6A", "protan": "#666670", "tritan": "#A7A700" }
+  ],
+
+  "neutral": [
+    { "slot": 11, "key": "white", "name": "白", "base": "#FFFFFF", "usage": "文字、序号、深色截图上的强调描边" },
+    { "slot": 12, "key": "grey",  "name": "灰", "base": "#C9CBCF", "usage": "次要标注、辅助尺寸线" },
+    { "slot": 13, "key": "ink",   "name": "墨", "base": "#0A0B0E", "usage": "浅色截图上的文字、遮挡块" }
+  ],
+
+  "defaults": {
+    "stroke": "vermilion",
+    "fill": "none",
+    "text": "vermilion",
+    "number": "vermilion",
+    "highlight": "citron",
+    "mosaic": "ink",
+    "measure": "indigo"
+  },
+
+  "usageRules": {
+    "shapesAndStrokes": "palette[].base",
+    "textAndNumbers":  "palette[].base, plus halo.auto = true",
+    "highlighter":     "palette[].bright at 45% alpha, QPainter.CompositionMode_Multiply, draws BELOW existing strokes",
+    "mosaicAndBlur":   "no colour; mosaic fills with the sampled average, blur keeps the backdrop",
+    "onDarkScreenshots": "when the local backdrop relative luminance < 0.15, swap to palette[].bright automatically if annotate.autoContrast is on"
+  },
+
+  "halo": {
+    "_doc": "Auto-contrast outline. Extends the base-colour guarantee to arbitrary photographic content. Enabled for text/number by default, opt-in for shapes.",
+    "enabledDefault": { "text": true, "number": true, "shape": false, "arrow": false, "pen": false },
+    "width": 1.5,
+    "dark": "rgba(10, 11, 14, 0.45)",
+    "light": "rgba(255, 255, 255, 0.55)",
+    "sampling": "average the frozen-frame luminance under the glyph/stroke bounding box; choose halo.dark when the sampled relative luminance > 0.30, else halo.light"
+  }
+}

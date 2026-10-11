@@ -1,0 +1,67 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "snapforge"
+version = "1.0.0"
+description = "SnapForge (闪构) — 免费开源的 Linux 截图 / 标注 / 贴图 / 录屏 / OCR 一体化工具"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "GPL-3.0-or-later" }
+authors = [{ name = "SnapForge Contributors" }]
+keywords = ["screenshot", "screen-capture", "annotation", "screen-recorder", "ocr", "linux", "qt"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: X11 Applications :: Qt",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Graphics :: Capture :: Screen Capture",
+]
+dependencies = [
+    "PySide6>=6.5",
+    "Pillow>=9.0",
+]
+
+[project.optional-dependencies]
+# 全部为可选增强：缺失时功能自动降级，不影响主流程
+fast = ["numpy>=1.24", "opencv-python-headless>=4.8"]
+ocr = ["rapidocr-onnxruntime>=1.3"]
+dev = ["pytest>=7", "pytest-qt>=4", "pytest-cov"]
+
+[project.scripts]
+snapforge = "snapforge.__main__:main"
+
+[project.gui-scripts]
+snapforge-gui = "snapforge.__main__:main"
+
+[tool.setuptools]
+packages = [
+    "snapforge",
+    "snapforge.core",
+    "snapforge.core.capture",
+    "snapforge.core.ocr",
+    "snapforge.core.scroll",
+    "snapforge.ui",
+    "snapforge.ui.overlay",
+    "snapforge.ui.editor",
+    "snapforge.ui.widgets",
+    "snapforge.ui.qml",
+    "snapforge.ui.qml.components",
+]
+
+[tool.setuptools.package-data]
+snapforge = ["resources/icons/*.png", "resources/icons/*.svg", "resources/qss/*.qss",
+             "resources/*.json", "resources/*.svg"]
+"snapforge.ui.qml" = ["*.qml", "qmldir"]
+"snapforge.ui.qml.components" = ["*.qml", "qmldir"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+    "gui: 需要真实 X11 显示（DISPLAY）的测试",
+    "slow: 耗时测试",
+]

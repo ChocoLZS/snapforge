@@ -1,0 +1,158 @@
+{
+  "$schema": "snapforge.design-tokens/2.0",
+  "meta": {
+    "name": "SnapForge Dark",
+    "language": "静光 Still Light",
+    "version": "2.0.0",
+    "colorScheme": "dark",
+    "wcagTarget": "AA",
+    "notation": "Colors are CSS strings. '#RRGGBB' is opaque; 'rgba(r, g, b, a)' composites over whatever is beneath and MUST be drawn as a real alpha layer, never pre-flattened onto one surface.",
+    "spec": "docs/09-视觉设计规范v2.md"
+  },
+
+  "neutral": {
+    "_doc": "17-step perceptually even ramp, OKLCH hue 264, chroma 0.006. Use the semantic tokens below in product code; the raw ramp exists only for deriving new tokens.",
+    "n0": "#0A0B0E", "n1": "#0E1013", "n2": "#131517", "n3": "#181A1D",
+    "n4": "#1D1F22", "n5": "#232427", "n6": "#292B2E", "n7": "#313235",
+    "n8": "#393B3E", "n9": "#46484B", "n10": "#595B5E", "n11": "#737478",
+    "n12": "#909296", "n13": "#AFB1B5", "n14": "#CDCFD3", "n15": "#E6E8EC", "n16": "#F1F3F8"
+  },
+
+  "surface": {
+    "_doc": "Dark mode carries elevation with surface LIGHTNESS first and shadow second. Never outline a card to separate it from the window.",
+    "canvas": "#0E1013",
+    "base": "#131517",
+    "raised": "#1D1F22",
+    "overlay": "#292B2E",
+    "float": "#313235",
+    "inset": "#0A0B0E",
+    "inset-raised": "#181A1D",
+    "hover": "rgba(255, 255, 255, 0.06)",
+    "hover-strong": "rgba(255, 255, 255, 0.09)",
+    "pressed": "rgba(0, 0, 0, 0.20)",
+    "selected": "rgba(90, 160, 245, 0.14)",
+    "selected-strong": "rgba(90, 160, 245, 0.22)",
+    "selected-bar": "#5AA0F5",
+    "disabled": "rgba(255, 255, 255, 0.04)",
+    "skeleton": "rgba(255, 255, 255, 0.07)",
+    "skeleton-shine": "rgba(255, 255, 255, 0.13)"
+  },
+
+  "text": {
+    "_doc": "Contrast measured against surface.base #131517 unless noted. quaternary is decorative-only: never use it for information a user must read.",
+    "primary": "#EDEFF4",
+    "secondary": "#A6A9AF",
+    "tertiary": "#85888E",
+    "quaternary": "#63666B",
+    "disabled": "#5C5F64",
+    "inverse": "#17181A",
+    "on-accent": "#FFFFFF",
+    "link": "#5AA0F5",
+    "on-material-primary": "#F2F4F8",
+    "on-material-secondary": "#B4B7BD",
+    "on-material-tertiary": "#8E9196",
+    "on-material-disabled": "#77797E"
+  },
+
+  "separator": {
+    "_doc": "Alpha hairlines so one token works on all six surfaces. Never use an opaque grey border in dark mode.",
+    "hairline": "rgba(255, 255, 255, 0.06)",
+    "default": "rgba(255, 255, 255, 0.10)",
+    "strong": "rgba(255, 255, 255, 0.16)",
+    "on-material": "rgba(255, 255, 255, 0.12)"
+  },
+
+  "border": {
+    "_doc": "border.interactive is decorative reinforcement of a control that is already identifiable by fill + label. Only border.hc reaches WCAG 1.4.11 3:1 and it is used when accessibility.highContrast is on.",
+    "interactive": "rgba(255, 255, 255, 0.18)",
+    "interactive-hover": "rgba(255, 255, 255, 0.30)",
+    "interactive-focus": "#5AA0F5",
+    "hc": "rgba(255, 255, 255, 0.38)",
+    "danger": "rgba(255, 107, 94, 0.45)"
+  },
+
+  "focus": {
+    "ring": "#5AA0F5",
+    "ring-width": 2,
+    "ring-offset": 2,
+    "ring-contrast-base": 6.78,
+    "ring-contrast-card": 6.12
+  },
+
+  "accent": {
+    "_doc": "accent.solid always carries white text; hover/pressed DARKEN so the 4.5:1 label contrast never breaks. accent.text is the only accent value allowed as a text/icon color.",
+    "text": "#5AA0F5",
+    "text-hover": "#7DB6F8",
+    "text-pressed": "#4A8FE0",
+    "solid": "#1570D1",
+    "solid-hover": "#1268C4",
+    "solid-pressed": "#0B57A3",
+    "on-solid": "#FFFFFF",
+    "tint": "rgba(90, 160, 245, 0.14)",
+    "tint-strong": "rgba(90, 160, 245, 0.22)",
+    "bar": "#5AA0F5",
+    "ring": "rgba(90, 160, 245, 0.55)"
+  },
+
+  "semantic": {
+    "success-text": "#4CC46A",
+    "success-solid": "#1B8438",
+    "success-tint": "rgba(76, 196, 106, 0.14)",
+    "warn-text": "#E0A93B",
+    "warn-solid": "#9A6410",
+    "warn-tint": "rgba(224, 169, 59, 0.14)",
+    "danger-text": "#FF6B5E",
+    "danger-solid": "#C93A30",
+    "danger-tint": "rgba(255, 107, 94, 0.14)",
+    "info-text": "#58A6F0",
+    "info-solid": "#1570D1",
+    "info-tint": "rgba(88, 166, 240, 0.14)",
+    "recording": "#FF453A",
+    "recording-pulse": "rgba(255, 69, 58, 0.40)"
+  },
+
+  "scrim": {
+    "_doc": "Capture veil. veil-blur describes an image operation applied to the frozen frame BEFORE compositing the veil colour.",
+    "veil": "rgba(0, 0, 0, 0.42)",
+    "veil-strong": "rgba(0, 0, 0, 0.58)",
+    "veil-desaturate": 0.35,
+    "veil-brightness": 0.86,
+    "dialog": "rgba(0, 0, 0, 0.45)",
+    "local": "rgba(10, 11, 14, 0.55)"
+  },
+
+  "material": {
+    "_doc": "Floating chrome over unknown screenshot pixels. Composite order: (1) blurred+desaturated backdrop, (2) tint, (3) inner highlight, (4) outer stroke, (5) drop shadow. Legibility guarantee is computed against a pure-white and a pure-black backdrop.",
+    "tint": "rgba(20, 21, 26, 0.84)",
+    "tint-thin": "rgba(20, 21, 26, 0.62)",
+    "backdrop-blur": 24,
+    "backdrop-downscale": 4,
+    "backdrop-saturate": 0.85,
+    "inner-highlight-top": "rgba(255, 255, 255, 0.14)",
+    "inner-highlight-bottom": "rgba(255, 255, 255, 0.05)",
+    "outer-stroke": "rgba(0, 0, 0, 0.45)",
+    "effective-over-white": "#3A3A3F",
+    "effective-over-black": "#111216",
+    "guarantee": {
+      "primary": { "worst": 10.27, "best": 17.00 },
+      "secondary": { "worst": 5.63, "best": 9.31 },
+      "tertiary": { "worst": 3.58, "best": 5.92 }
+    }
+  },
+
+  "elevation": {
+    "_doc": "Qt has no box-shadow. Each level is painted as 6 stacked rounded rects using the layer tables in geometry.json. Layer alpha values here are the PER-LAYER alpha, not the composite peak.",
+    "e0": { "peak-alpha": 0.0, "layers": [] },
+    "e1": { "color": "#000000", "offset-y": 1, "blur": 1.5, "spread": 0, "peak-alpha": 0.28,
+            "layers": [0.0290, 0.0692, 0.0776, 0.0634, 0.0415, 0.0379], "dilate": [0.0, 0.3, 0.6, 0.9, 1.2, 1.5] },
+    "e2": { "color": "#000000", "offset-y": 2, "blur": 4, "spread": 0, "peak-alpha": 0.32,
+            "layers": [0.0349, 0.0821, 0.0907, 0.0733, 0.0477, 0.0433], "dilate": [0.0, 0.8, 1.6, 2.4, 3.2, 4.0] },
+    "e3": { "color": "#000000", "offset-y": 6, "blur": 14, "spread": 0, "peak-alpha": 0.40,
+            "layers": [0.0488, 0.1110, 0.1189, 0.0939, 0.0603, 0.0541], "dilate": [0.0, 2.8, 5.6, 8.4, 11.2, 14.0] },
+    "e4": { "color": "#000000", "offset-y": 12, "blur": 28, "spread": 0, "peak-alpha": 0.46,
+            "layers": [0.0615, 0.1360, 0.1419, 0.1101, 0.0700, 0.0623], "dilate": [0.0, 5.6, 11.2, 16.8, 22.4, 28.0] },
+    "e5": { "color": "#000000", "offset-y": 16, "blur": 40, "spread": 0, "peak-alpha": 0.48,
+            "layers": [0.0663, 0.1451, 0.1499, 0.1156, 0.0733, 0.0650], "dilate": [0.0, 8.0, 16.0, 24.0, 32.0, 40.0] },
+    "e5-ring": "0 0 0 1px rgba(0, 0, 0, 0.36)"
+  }
+}

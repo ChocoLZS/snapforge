@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.log
+
+# Packaging artifacts
+packaging/out/
+packaging/build/
+*.deb
+*.AppImage
+*.spec
+
+# Runtime / local
+.shots/
+tmp/
+*.png.tmp
+.DS_Store
+
+# 安全扫描器本地缓存（Mimosa hook 的基线快照与事件账本）
+.mimosa/
+
+# 构建产物
+build/
+dist/
+packaging/icons/
+
+# 设计文档正文仅保留在作者本机，不随仓库分发
+# （README 引用的 docs/images/ 配图不受影响；正文改动不会出现在 git status）
+docs/**/*.md

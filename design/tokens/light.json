@@ -1,0 +1,151 @@
+{
+  "$schema": "snapforge.design-tokens/2.0",
+  "meta": {
+    "name": "SnapForge Light",
+    "language": "静光 Still Light",
+    "version": "2.0.0",
+    "colorScheme": "light",
+    "wcagTarget": "AA",
+    "notation": "Same notation contract as dark.json."
+  },
+
+  "neutral": {
+    "_doc": "Mirror ramp of dark.json, OKLCH hue 264, chroma 0.003. n0 is the lightest.",
+    "n0": "#F7F8FA", "n1": "#F1F2F4", "n2": "#EBECEE", "n3": "#E5E6E8",
+    "n4": "#DDDFE1", "n5": "#D5D6D8", "n6": "#CCCDCF", "n7": "#C0C1C3",
+    "n8": "#B0B1B3", "n9": "#9A9B9D", "n10": "#7F8082", "n11": "#656668",
+    "n12": "#4F5051", "n13": "#3B3C3D", "n14": "#292A2C", "n15": "#19191B", "n16": "#0A0B0C"
+  },
+
+  "surface": {
+    "_doc": "In LIGHT mode elevation is carried by SHADOW, not by lightness: base, raised and overlay are all near-white. Never stack two grey cards to fake depth.",
+    "canvas": "#EAEBED",
+    "base": "#F1F2F4",
+    "raised": "#FFFFFF",
+    "overlay": "#FFFFFF",
+    "float": "#FFFFFF",
+    "inset": "#ECEDEF",
+    "inset-raised": "#F5F6F8",
+    "hover": "rgba(0, 0, 0, 0.05)",
+    "hover-strong": "rgba(0, 0, 0, 0.08)",
+    "pressed": "rgba(0, 0, 0, 0.10)",
+    "selected": "rgba(21, 112, 209, 0.10)",
+    "selected-strong": "rgba(21, 112, 209, 0.16)",
+    "selected-bar": "#1F6BC4",
+    "disabled": "rgba(0, 0, 0, 0.03)",
+    "skeleton": "rgba(0, 0, 0, 0.06)",
+    "skeleton-shine": "rgba(0, 0, 0, 0.10)"
+  },
+
+  "text": {
+    "primary": "#17181A",
+    "secondary": "#3E4043",
+    "tertiary": "#5B5D60",
+    "quaternary": "#8A8C8F",
+    "disabled": "#A0A2A5",
+    "inverse": "#F2F4F8",
+    "on-accent": "#FFFFFF",
+    "link": "#1F6BC4",
+    "on-material-primary": "#17181A",
+    "on-material-secondary": "#3E4043",
+    "on-material-tertiary": "#5B5D60",
+    "on-material-disabled": "#8A8C8F"
+  },
+
+  "separator": {
+    "hairline": "rgba(0, 0, 0, 0.06)",
+    "default": "rgba(0, 0, 0, 0.10)",
+    "strong": "rgba(0, 0, 0, 0.16)",
+    "on-material": "rgba(0, 0, 0, 0.10)"
+  },
+
+  "border": {
+    "interactive": "rgba(0, 0, 0, 0.20)",
+    "interactive-hover": "rgba(0, 0, 0, 0.32)",
+    "interactive-focus": "#1F6BC4",
+    "hc": "rgba(0, 0, 0, 0.45)",
+    "danger": "rgba(196, 43, 34, 0.45)"
+  },
+
+  "focus": {
+    "ring": "#1F6BC4",
+    "ring-width": 2,
+    "ring-offset": 2,
+    "ring-contrast-base": 4.74,
+    "ring-contrast-card": 4.99
+  },
+
+  "accent": {
+    "text": "#1F6BC4",
+    "text-hover": "#17569E",
+    "text-pressed": "#12467F",
+    "solid": "#1570D1",
+    "solid-hover": "#1268C4",
+    "solid-pressed": "#0B57A3",
+    "on-solid": "#FFFFFF",
+    "tint": "rgba(21, 112, 209, 0.10)",
+    "tint-strong": "rgba(21, 112, 209, 0.16)",
+    "bar": "#1F6BC4",
+    "ring": "rgba(31, 107, 196, 0.55)"
+  },
+
+  "semantic": {
+    "success-text": "#1F7A3D",
+    "success-solid": "#1B7A3E",
+    "success-tint": "rgba(31, 122, 61, 0.10)",
+    "warn-text": "#97650A",
+    "warn-solid": "#8A5A08",
+    "warn-tint": "rgba(151, 101, 10, 0.10)",
+    "danger-text": "#C42B22",
+    "danger-solid": "#C42B22",
+    "danger-tint": "rgba(196, 43, 34, 0.10)",
+    "info-text": "#1F6BC4",
+    "info-solid": "#1570D1",
+    "info-tint": "rgba(31, 107, 196, 0.10)",
+    "recording": "#D92B1F",
+    "recording-pulse": "rgba(217, 43, 31, 0.35)"
+  },
+
+  "scrim": {
+    "veil": "rgba(0, 0, 0, 0.42)",
+    "veil-strong": "rgba(0, 0, 0, 0.58)",
+    "veil-desaturate": 0.35,
+    "veil-brightness": 0.86,
+    "dialog": "rgba(0, 0, 0, 0.32)",
+    "local": "rgba(255, 255, 255, 0.55)"
+  },
+
+  "material": {
+    "tint": "rgba(252, 252, 254, 0.86)",
+    "tint-thin": "rgba(252, 252, 254, 0.66)",
+    "backdrop-blur": 24,
+    "backdrop-downscale": 4,
+    "backdrop-saturate": 0.85,
+    "inner-highlight-top": "rgba(255, 255, 255, 0.70)",
+    "inner-highlight-bottom": "rgba(255, 255, 255, 0.20)",
+    "outer-stroke": "rgba(0, 0, 0, 0.12)",
+    "effective-over-white": "#FCFCFE",
+    "effective-over-black": "#D9D9DA",
+    "guarantee": {
+      "primary": { "worst": 12.60, "best": 17.34 },
+      "secondary": { "worst": 7.37, "best": 10.15 },
+      "tertiary": { "worst": 4.68, "best": 6.45 }
+    }
+  },
+
+  "elevation": {
+    "_doc": "Light-mode shadows are tinted cool (#101828) and far softer than dark-mode shadows. Same 6-layer painting algorithm.",
+    "e0": { "peak-alpha": 0.0, "layers": [] },
+    "e1": { "color": "#101828", "offset-y": 1, "blur": 2, "spread": 0, "peak-alpha": 0.06,
+            "layers": [0.0049, 0.0124, 0.0148, 0.0127, 0.0086, 0.0081], "dilate": [0.0, 0.4, 0.8, 1.2, 1.6, 2.0] },
+    "e2": { "color": "#101828", "offset-y": 3, "blur": 6, "spread": 0, "peak-alpha": 0.08,
+            "layers": [0.0066, 0.0167, 0.0199, 0.0171, 0.0115, 0.0108], "dilate": [0.0, 1.2, 2.4, 3.6, 4.8, 6.0] },
+    "e3": { "color": "#101828", "offset-y": 8, "blur": 28, "spread": 0, "peak-alpha": 0.10,
+            "layers": [0.0085, 0.0212, 0.0252, 0.0215, 0.0145, 0.0135], "dilate": [0.0, 5.6, 11.2, 16.8, 22.4, 28.0] },
+    "e4": { "color": "#101828", "offset-y": 20, "blur": 56, "spread": 0, "peak-alpha": 0.14,
+            "layers": [0.0124, 0.0307, 0.0360, 0.0304, 0.0204, 0.0189], "dilate": [0.0, 11.2, 22.4, 33.6, 44.8, 56.0] },
+    "e5": { "color": "#101828", "offset-y": 16, "blur": 40, "spread": 0, "peak-alpha": 0.18,
+            "layers": [0.0166, 0.0408, 0.0472, 0.0395, 0.0263, 0.0244], "dilate": [0.0, 8.0, 16.0, 24.0, 32.0, 40.0] },
+    "e5-ring": "0 0 0 1px rgba(16, 24, 40, 0.06)"
+  }
+}

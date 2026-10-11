@@ -1,0 +1,113 @@
+{
+  "$schema": "snapforge.design-tokens/2.0",
+  "meta": {
+    "name": "SnapForge Geometry",
+    "version": "2.0.0",
+    "spec": "docs/09-视觉设计规范v2.md §6",
+    "unit": "device-independent CSS pixel (Qt logical pixel). Multiply by devicePixelRatio only when writing raw QPainter code."
+  },
+
+  "spacing": {
+    "_doc": "4pt base grid, 8pt dominant rhythm. Structural gaps and paddings MUST come from this scale; the only permitted off-scale values are the icon/text gap (6) and the hairline (1).",
+    "0": 0, "1": 1, "2": 2, "4": 4, "6": 6, "8": 8, "10": 10, "12": 12,
+    "16": 16, "20": 20, "24": 24, "32": 32, "40": 40, "48": 48, "64": 64, "80": 80,
+    "semantic": {
+      "gap-inline-xs": 4, "gap-inline-sm": 6, "gap-inline": 8, "gap-inline-lg": 12,
+      "gap-stack-sm": 8, "gap-stack": 12, "gap-stack-lg": 16, "gap-section": 24, "gap-page": 32,
+      "pad-control-x": 12, "pad-control-y": 6,
+      "pad-card": 12, "pad-panel": 16, "pad-page-x": 24, "pad-page-y": 20,
+      "pad-window-x": 20, "pad-window-y": 16,
+      "pad-toolbar-x": 8, "pad-toolbar-y": 6,
+      "row-height-compact": 32, "row-height": 40, "row-height-comfortable": 48,
+      "titlebar-height": 44, "toolbar-height": 44, "statusbar-height": 36,
+      "nav-rail-width": 240, "setting-nav-width": 200, "detail-pane-width": 320,
+      "search-field-width-min": 240, "search-field-width-max": 520,
+      "control-max-width": 280, "field-min-width": 160
+    }
+  },
+
+  "radius": {
+    "_doc": "Six values, each bound to a height band. Picking a radius that is not on this scale is a spec violation. The old build shipped 2/4/5/6/7/8/9/10/12/14 with no rule.",
+    "none": 0, "xs": 4, "sm": 6, "md": 8, "lg": 12, "xl": 16, "full": 9999,
+    "byHeight": [
+      { "heightMax": 20,  "radius": 4,  "examples": "色板色块 20×20、checkbox 指示器 18×18、胶囊标签 h=20" },
+      { "heightMax": 32,  "radius": 6,  "examples": "小按钮 h=28、分段控件 28、小尺寸图标按钮 28" },
+      { "heightMax": 48,  "radius": 8,  "examples": "标准按钮/输入框 h=32、菜单项 h=32、工具条按钮 32" },
+      { "heightMax": 80,  "radius": 12, "examples": "卡片、弹出层、缩略图容器、列表行 h=56" },
+      { "heightMax": 999, "radius": 16, "examples": "浮动词条 h=44、面板、设置分组、空状态卡" }
+    ],
+    "concentricRule": "当一个元素与父容器同处一个圆角内且四周留白相等时，子元素半径 = 父半径 − 留白，下限 4px。例：卡片 r=12、内边距 8 → 与卡片四角对齐的子元素 r=4；不与父圆角对齐的子元素仍按 byHeight 取值。",
+    "pills": "开关轨道、状态胶囊、头像、录制红点使用 radius.full。除此之外禁止胶囊：当前版本的工具栏按钮（30×30 圆角 8）与提示条（全圆角）混用两种语言。"
+  },
+
+  "border": {
+    "_doc": "Hairline = exactly one physical pixel. On a 2× display a 1px logical pen draws 2 physical pixels; use a cosmetic pen (QPen with width 0) or width (1 / devicePixelRatio) with antialiasing OFF for true hairlines.",
+    "hairline": { "logical": 0.5, "usage": "分隔线、卡片外描边、缩略图边框" },
+    "default":  { "logical": 1,   "usage": "输入框、按钮、卡片边、工具条按钮" },
+    "emphasis": { "logical": 1.5, "usage": "选中态描边、贴图边缘、录屏区域边框" },
+    "focus":    { "logical": 2,   "usage": "焦点环、选区边框外圈" },
+    "colors": "Use separator.* and border.* alpha tokens; never an opaque grey."
+  },
+
+  "elevation": {
+    "_doc": "Semantic assignment. Numeric layer tables live in dark.json / light.json under 'elevation'.",
+    "e0": "平铺内容：无阴影（列表行、表单行、画布上的卡片默认态）",
+    "e1": "贴合型：悬停时的卡片、缩略图、分段控件槽",
+    "e2": "抬升型：悬停卡片、拖拽中的卡片、下拉框、Tooltip",
+    "e3": "浮层型：菜单、弹出面板、属性弹层、详情预览面板",
+    "e4": "模态型：设置窗口、OCR 窗口、确认对话框、录屏完成面板",
+    "e5": "悬浮于未知像素之上：截图工具条、录屏控制条、贴图悬停条、Toast、倒计时"
+  },
+
+  "icons": {
+    "base": "Lucide (ISC). 24x24 viewBox, 2px stroke, round cap, round join, 2px corner radius.",
+    "sizes": [14, 16, 18, 20, 24],
+    "strokeBySize": { "14": 1.4, "16": 1.5, "18": 1.6, "20": 1.75, "24": 2.0 },
+    "hitTargetPadding": { "14": 10, "16": 12, "18": 12, "20": 12, "24": 8 },
+    "opticalRules": [
+      "圆形与方形图标在同一字号下按视觉重量对齐：圆形图标向外放 0.5px，方形向内收 0.5px。",
+      "描边图标在 16px 以下使用整数像素偏移绘制（translate 0.5px 消除半像素模糊）。",
+      "同一行内的所有图标必须同尺寸同描边；禁止 16px 与 18px 混排。",
+      "选中态不使用填充变体（Lucide 无填充），改用 surface.selected 底 + accent.text 描边色，字重感由 +0.25px 描边补偿。"
+    ]
+  },
+
+  "componentMetrics": {
+    "button":            { "height": [28, 32, 40], "padX": 12, "radius": 8, "iconSize": 16, "iconGap": 6 },
+    "iconButton":        { "size": [28, 32, 36], "radius": 8, "iconSize": [16, 18, 20] },
+    "input":             { "height": [28, 32, 40], "padX": 10, "radius": 8 },
+    "search":            { "height": 36, "padX": 12, "iconSize": 16, "radius": 10 },
+    "segmented":         { "height": 28, "segmentPadX": 12, "radius": 8, "thumbInset": 2 },
+    "toggle":            { "width": 40, "height": 24, "knob": 18, "radius": 9999 },
+    "checkbox":          { "indicator": 18, "radius": 4, "borderWidth": 1.5 },
+    "radio":             { "indicator": 18, "radius": 9999, "borderWidth": 1.5 },
+    "slider":            { "trackHeight": 4, "knob": 16, "radius": 9999, "hitHeight": 28 },
+    "menu":              { "minWidth": 200, "itemHeight": 32, "padY": 6, "padX": 6, "itemPadX": 10, "radius": 12, "iconSize": 16, "gapIconLabel": 10 },
+    "tooltip":           { "maxWidth": 320, "padX": 10, "padY": 6, "radius": 8, "fontSize": 12 },
+    "toast":             { "minHeight": 44, "maxWidth": 380, "padX": 14, "padY": 10, "radius": 12, "iconSize": 18, "gapY": 8, "marginEdge": 24, "durationDefault": 2600 },
+    "captureToolbar":    { "height": 44, "radius": 16, "padX": 8, "buttonSize": 32, "buttonRadius": 8, "iconSize": 18, "separatorHeight": 20, "separatorMarginX": 4, "gapToSelection": 10, "screenMargin": 10, "infoRowHeight": 22 },
+    "propertyPopover":   { "width": 268, "radius": 12, "padX": 12, "padY": 10, "offsetY": 8 },
+    "historyCard":       { "radius": 12, "pad": 8, "thumbRadius": 8, "captionGap": 8, "minWidth": 200, "maxWidth": 320, "gap": 16, "hoverStripHeight": 28, "hoverStripInset": 8, "hoverStripRadius": 8 },
+    "detailPane":        { "width": 320, "padX": 20, "padY": 16, "previewRadius": 10, "metaRowHeight": 28 },
+    "pinWindow":         { "minSize": 24, "handleSize": 8, "handleRadius": 2, "hoverStripInset": 8, "hoverStripHeight": 28, "hoverStripButton": 24, "hoverStripGap": 2, "stripRadius": 10, "edgeStroke": 1, "hoverStroke": 1.5, "snapDistance": 8 },
+    "recordBar":         { "height": 40, "radius": 14, "padX": 10, "dotSize": 9, "timerFontPx": 15, "buttonSize": 28, "regionStroke": 1.5, "bracketLength": 18, "bracketWidth": 2.5 },
+    "settingsRow":       { "height": 40, "labelMinWidth": 160, "controlMaxWidth": 280, "groupGap": 8, "sectionGap": 24, "navItemHeight": 34 },
+    "countdown":         { "windowSize": 200, "ringWidth": 4, "ringRadius": 88 },
+    "scrollbar":         { "thickness": 10, "thumbRadius": 5, "thumbMinLength": 32, "margin": 2 }
+  },
+
+  "responsive": {
+    "historyGrid": {
+      "_doc": "Column count is derived, never hard-coded. columns = clamp(floor((contentWidth + gap) / (minCard + gap)), 2, 8); cardWidth = floor((contentWidth - gap*(columns-1)) / columns).",
+      "gapComfortable": 16, "gapCompact": 8,
+      "minCardComfortable": 220, "minCardCompact": 160,
+      "thumbAspect": 0.625
+    },
+    "breakpoints": [
+      { "minWidth": 1600, "detailPane": "docked",  "rail": "expanded", "gridGap": 16, "captionLines": 2 },
+      { "minWidth": 1180, "detailPane": "overlay", "rail": "expanded", "gridGap": 16, "captionLines": 2 },
+      { "minWidth": 900,  "detailPane": "overlay", "rail": "icons",    "gridGap": 12, "captionLines": 1 },
+      { "minWidth": 0,    "detailPane": "drawer",  "rail": "icons",    "gridGap": 8,  "captionLines": 1 }
+    ]
+  }
+}
