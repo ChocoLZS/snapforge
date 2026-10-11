@@ -434,6 +434,7 @@ Window {
                         }
                         IconButton {
                             api: win.api; iconName: "check"; tip: "批量选择"
+                            text: "批量"
                             checkable: true; checked: win.batchMode
                             onClicked: {
                                 win.batchMode = !win.batchMode
@@ -467,6 +468,7 @@ Window {
                                 width: grid.cellWidth
                                 height: grid.cellHeight
                                 Card {
+                                    id: card
                                     anchors.fill: parent
                                     anchors.margins: 8
                                     api: win.api
@@ -487,13 +489,15 @@ Window {
                                         else if (name === "edit") win.api.openEditor(modelData.id)
                                         else if (name === "ocr") win.api.runOcr(modelData.id)
                                         else {
+                                            // 「更多」：菜单从悬停操作条下方弹出
                                             win.selectedId = modelData.id
-                                            cardMenu.openAt(modelData, win)
+                                            cardMenu.openAt(modelData, card,
+                                                            card.width - 40, 44)
                                         }
                                     }
                                     onContextRequested: function (x, y) {
                                         win.selectedId = modelData.id
-                                        cardMenu.openAt(modelData, win)
+                                        cardMenu.openAt(modelData, card, x, y)
                                     }
                                 }
                             }
@@ -703,23 +707,33 @@ Window {
                         columnSpacing: 8; rowSpacing: 8
                         Repeater {
                             model: [["复制", "copy", "copy"], ["贴图", "pin", "pin"],
-                                    ["编辑", "pen", "edit"], ["取字", "scan-text", "ocr"]]
+                                    ["编辑", "pen", "edit"], ["取字", "scan-text", "ocr"],
+                                    ["删除", "trash", "remove"]]
                             delegate: Rectangle {
                                 Layout.fillWidth: true
                                 height: 36
                                 radius: Theme.radiusSm
-                                color: dma.containsMouse ? Theme.surfaceHover
-                                                         : Theme.surfaceInset
+                                // 危险操作用危险色描边，与其它动作一眼区分（对齐
+                                // QWidget 版详情面板的删除按钮）
+                                property bool isDanger: modelData[2] === "remove"
+                                color: !dma.containsMouse ? Theme.surfaceInset
+                                      : (isDanger ? Theme.semanticDangerTint
+                                                  : Theme.surfaceHover)
                                 border.width: 1
-                                border.color: dma.containsMouse ? Theme.accentText
-                                                                : Theme.separatorDefault
+                                border.color: isDanger ? Theme.semanticDangerText
+                                             : (dma.containsMouse ? Theme.accentText
+                                                                  : Theme.separatorDefault)
                                 Behavior on color { ColorAnimation { duration: 120 } }
                                 RowLayout {
                                     anchors.centerIn: parent
                                     spacing: 6
                                     AppIcon { api: win.api; name: modelData[1]; size: 15 }
-                                    Text { text: modelData[0]; color: Theme.textPrimary
-                                           font.pixelSize: 12 }
+                                    Text {
+                                        text: modelData[0]
+                                        color: parent.parent.isDanger
+                                               ? Theme.semanticDangerText : Theme.textPrimary
+                                        font.pixelSize: 12
+                                    }
                                 }
                                 MouseArea {
                                     id: dma
@@ -731,7 +745,9 @@ Window {
                                         if (modelData[2] === "copy") win.api.copyMany([id])
                                         else if (modelData[2] === "pin") win.api.pin(id)
                                         else if (modelData[2] === "edit") win.api.openEditor(id)
-                                        else win.api.runOcr(id)
+                                        else if (modelData[2] === "ocr") win.api.runOcr(id)
+                                        else if (modelData[2] === "remove" && id >= 0)
+                                            recordDeleteDialog.open()
                                     }
                                 }
                             }
@@ -747,7 +763,29 @@ Window {
     Menu {
         id: cardMenu
         property int targetId: -1
-        function openAt(record, host) { targetId = record.id; popup(host, 0, 0) }
+        // host 是发事件的卡片 Item；坐标是卡片局部坐标。popup() 的 parent
+        // 参数只接受 QQuickItem —— 传 Window 会抛 TypeError（被 QML 静默吞掉），
+        // 右键/「更多」看起来"毫无反应"（用户报告的缺陷，探针实测复现）。
+        // 这里换算成窗口坐标并在窗口边界内钳制，菜单贴着光标弹出且不会出窗。
+        function openAt(record, host, x, y) {
+            targetId = record.id
+            var pos = host.mapToItem(win.contentItem, x, y)
+            popup(win.contentItem,
+                  Math.max(4, Math.min(pos.x, win.width - implicitWidth - 4)),
+                  Math.max(4, Math.min(pos.y, win.height - implicitHeight - 4)))
+        }
+        // 默认样式是白底黑字，与全暗色主题格格不入（和 ThemedButton 同理）。
+        // 注意不要覆盖 background：**自定义 background 会切断菜单按内容自适应
+        // 宽度的逻辑**（implicitWidth 直接塌成 2px，只剩边框）。Basic 样式的
+        // 菜单底色/文字/悬停高亮都从 palette 取色，全部指到主题令牌即可换肤。
+        palette.window: Theme.surfaceOverlay
+        palette.base: Theme.surfaceOverlay
+        palette.button: Theme.surfaceOverlay
+        palette.windowText: Theme.textPrimary
+        palette.text: Theme.textPrimary
+        palette.buttonText: Theme.textPrimary
+        palette.highlight: Theme.surfaceHoverStrong
+        palette.highlightedText: Theme.textPrimary
 
         MenuItem {
             text: "复制图像"
@@ -822,6 +860,34 @@ Window {
                                deleteDialog.close()
                                win.api.remove(win.checkedIds)
                                win.checkedIds = []
+                           } }
+        }
+    }
+
+    // 详情面板「删除」按钮的确认：删的是当前选中的那一条
+    ThemedDialog {
+        id: recordDeleteDialog
+        title: "删除这条记录？"
+        contentItem: ColumnLayout {
+            spacing: 10
+            Text {
+                Layout.fillWidth: true
+                text: "对应的截图/录屏文件会一并删除，此操作无法恢复。"
+                color: Theme.textSecondary
+                font.pixelSize: 13
+                wrapMode: Text.Wrap
+            }
+        }
+        footer: RowLayout {
+            spacing: 8
+            Item { Layout.fillWidth: true }
+            ThemedButton { text: "取消"; kind: "ghost"
+                           onClicked: recordDeleteDialog.reject() }
+            ThemedButton { text: "删除"; kind: "danger"
+                           onClicked: {
+                               recordDeleteDialog.close()
+                               win.api.remove([win.selectedId])
+                               win.selectedId = -1
                            } }
         }
     }

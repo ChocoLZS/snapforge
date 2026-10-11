@@ -1078,8 +1078,10 @@ class LibraryWindow(FramelessWindow):
         items = self._checked_items()
         if not items:
             return
+        # 注意：history.delete() 不区分收藏 —— 勾选了就会连文件一起删，
+        # 文案不能承诺"收藏会保留"（旧文案与实际行为不符）
         self._confirm(f"删除 {len(items)} 条记录？",
-                      "收藏的记录会保留，其余文件将被删除。",
+                      "对应的截图文件会一并删除，此操作无法恢复。",
                       "删除", self.theme.danger,
                       lambda: self._delete(items))
 
