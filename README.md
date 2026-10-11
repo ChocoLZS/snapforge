@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="docs/images/00-banner.png" alt="SnapForge 闪构 · 截图 / 标注 / 贴图 / 录屏 / 取字一体化工具" width="100%">
-
 # SnapForge · 闪构
 
 <img src="docs/images/00-logo-256.png" alt="SnapForge 应用图标" width="96">
