@@ -1,0 +1,7 @@
+AppIcon 1.0 AppIcon.qml
+IconButton 1.0 IconButton.qml
+Card 1.0 Card.qml
+NavRow 1.0 NavRow.qml
+EmptyState 1.0 EmptyState.qml
+SettingRow 1.0 SettingRow.qml
+Toggle 1.0 Toggle.qml
