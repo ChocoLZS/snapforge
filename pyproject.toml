@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "snapforge"
-version = "1.0.0"
+version = "1.0.1"
 description = "SnapForge (闪构) — 免费开源的 Linux 截图 / 标注 / 贴图 / 录屏 / OCR 一体化工具"
 readme = "README.md"
 requires-python = ">=3.10"

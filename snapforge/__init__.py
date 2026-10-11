@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 __app_name__ = "SnapForge"
 __app_name_zh__ = "闪构"
 __app_id__ = "snapforge"

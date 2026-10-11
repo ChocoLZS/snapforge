@@ -8,7 +8,7 @@
 
 把 PixPin、iShot、Snipaste 各自的杀手锏合到一个工具里，为 Linux 桌面补齐那块长期缺失的拼图。
 
-[![版本](https://img.shields.io/badge/version-1.0.0-0A84FF)](pyproject.toml)
+[![版本](https://img.shields.io/badge/version-1.0.1-0A84FF)](pyproject.toml)
 [![许可证](https://img.shields.io/badge/license-GPL--3.0--or--later-32D74B)](LICENSE)
 [![平台](https://img.shields.io/badge/platform-Linux%20%7C%20X11%E4%BC%9A%E8%AF%9D%20%7C%20KDE%2FGNOME%2FXfce-FFD60A)](#系统要求)
 [![测试](https://img.shields.io/badge/tests-673%20passed%20%7C%201%20skipped-32D74B)](tests)
@@ -126,9 +126,9 @@ PREFIX=/opt/snapforge bash packaging/install.sh  # 自定义前缀
 
 | 形式 | 构建 | 安装 / 使用 |
 |---|---|---|
-| Debian 包 | `bash packaging/build_deb.sh` | `sudo apt install ./dist/snapforge_1.0.0_all.deb` |
+| Debian 包 | `bash packaging/build_deb.sh` | `sudo apt install ./dist/snapforge_1.0.1_all.deb` |
 | AppImage | `bash packaging/build_appimage.sh` | 便携单文件，拷到哪都能跑 |
-| Python 包 | `bash packaging/build_wheel.sh` | `pip install dist/snapforge-1.0.0-py3-none-any.whl` 后 `snapforge --install-desktop` |
+| Python 包 | `bash packaging/build_wheel.sh` | `pip install dist/snapforge-1.0.1-py3-none-any.whl` 后 `snapforge --install-desktop` |
 | 从源码运行 | `pip install --user PySide6 Pillow` | `python3 -m snapforge --help` |
 
 > SnapForge 运行在**独立的 uv venv** 中：实测 conda 自带的 Qt6 二进制会与 pip 安装的 PySide6 冲突（QtWebEngine 一 import 就段错误），系统 Python 环境又不可控。安装脚本按顺序复用 `~/.local/share/snapforge/.venv` → 项目目录 `.venv` → 新建 `uv venv --python 3.12`，无需手工干预。
