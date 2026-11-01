@@ -1460,8 +1460,16 @@ class CaptureToolbar(QWidget):
     # ------------------------------------------------------------------ #
     # 位置
     # ------------------------------------------------------------------ #
-    def reposition(self, anchor, screen_rect) -> None:  # type: ignore[no-untyped-def]
-        """把工具条贴在锚点附近，并保证完整落在屏幕内。"""
+    def reposition(self, anchor, screen_rect, selection=None) -> None:  # type: ignore[no-untyped-def]
+        """把工具条贴在锚点下方，并保证完整落在屏幕内。
+
+        ``selection`` 是选区（与 ``screen_rect`` 同一坐标系）。中心的式子只在
+        「居中的位置放得下」时成立；工具条比典型选区宽得多（889px 对 1280 屏），
+        选区稍偏左时 ``anchor.x - width/2`` 就是负的 —— 旧实现直接夹到屏幕左边缘
+        x=6，用户看到的是「明明框在中间，工具条却跑到屏幕左下角」。所以居中出界
+        时**先改成与选区对齐**（左半屏对齐左边、右半屏对齐右边），只有连对齐都
+        出屏才回退到贴屏幕边：工具条始终贴在选区正下方，而不是飘到屏幕角落。
+        """
         self._screen_rect = QRect(screen_rect)
         self.adjustSize()
         width, height = self.width(), self.height()
@@ -1469,13 +1477,28 @@ class CaptureToolbar(QWidget):
         right = int(screen_rect.x() + screen_rect.width()) - width - 6
         top = int(screen_rect.y()) + 6
         bottom = int(screen_rect.y() + screen_rect.height()) - height - 6
-        x = int(anchor.x() - width / 2)
+
         y = int(anchor.y() + 10)
         if y > bottom:
-            y = int(anchor.y() - height - 10)
-        x = max(left, min(x, right))
+            # 下方放不下：翻到**选区上方**。这里不能用 anchor（选区底边）
+            # 去减高度 —— 那会让工具条盖住选区下沿，正好是你框选的内容。
+            if selection is not None:
+                y = int(round(QRectF(selection).top())) - height - 10
+            else:
+                y = int(anchor.y() - height - 10)
         y = max(top, min(y, bottom))
+
+        x = int(anchor.x() - width / 2)
+        if selection is not None:
+            sel = QRectF(selection)
+            if x < left:
+                x = int(round(sel.left()))
+            elif x > right:
+                x = int(round(sel.right())) - width
+        x = max(left, min(x, right))
         self.move(x, y)
+        # 首次定位时属性条可能早就建好了（美化模式在会话开始时恢复），
+        # 那时还不知道屏幕尺寸；到这里补一次收边。
         self._reclamp()
 
     def reposition_at_bottom_center(self, screen_rect) -> None:  # type: ignore[no-untyped-def]

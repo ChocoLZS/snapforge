@@ -1080,9 +1080,14 @@ class CaptureOverlay(QWidget):
         if selection_local is not None:
             anchor = QPoint(int(rect.x() + selection_local.center().x()),
                             int(rect.y() + selection_local.bottom()))
+            # 工具条按**屏幕逻辑坐标**摆放，选区矩形必须一并平移过去，
+            # 否则多屏时右/下屏的选区会被当成原点上的一块（对齐到屏幕左缘）。
+            selection_on_screen = QRectF(selection_local)
+            selection_on_screen.translate(rect.x(), rect.y())
         else:
             anchor = bottom
-        self.toolbar.reposition(anchor, rect)
+            selection_on_screen = None
+        self.toolbar.reposition(anchor, rect, selection_on_screen)
         self._raise_toolbar()
 
     def _selection_local_rect(self, monitor: Monitor) -> QRectF | None:
