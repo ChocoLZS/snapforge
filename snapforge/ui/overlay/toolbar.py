@@ -47,6 +47,7 @@ from ...core.config import DEFAULT_PALETTE, QUALITY_PRESET_LABELS
 from ...core.log import get_logger
 from .. import icons
 from ..theme import Theme, with_alpha
+from ..widgets.tooltip import ToolTipController
 
 log = get_logger(__name__)
 
@@ -103,6 +104,51 @@ TOOL_PROPS: dict[str, list[str]] = {
     "blur": ["blur_radius"],
     "redact": ["color", "opacity"],
     "spotlight": ["opacity", "corner_radius"],
+}
+
+#: 工具名 → 一句话说明（只进悬停气泡，不进弹出菜单 —— 菜单要保持一行一个）
+TOOL_DESCRIPTIONS: dict[str, str] = {
+    "rect": "拖动画框，可调粗细、填充与圆角",
+    "ellipse": "拖动画椭圆，Shift 约束为正圆",
+    "arrow": "拖动从起点拉到终点，可换实心/空心/双向",
+    "line": "拖动画直线，Shift 约束 45° 步进",
+    "pen": "按住拖动自由绘制",
+    "highlight": "半透明高亮笔，压住文字仍可见",
+    "text": "拖动框出文字区域后输入，支持字体/字号/描边/底色",
+    "number": "点击落一个自动递增的序号",
+    "mosaic": "拖动打马赛克，块大小可调",
+    "blur": "拖动模糊一片区域，强度可调",
+    "redact": "用纯色块盖住敏感内容，颜色可改",
+    "spotlight": "拖动框出高亮区，其余部分压暗",
+}
+
+#: 属性名 → 悬停说明（比值标签多一句「这个滑杆到底改什么」）
+PROP_HINTS: dict[str, str] = {
+    "color": "标注颜色，点最右侧彩虹环可自定义",
+    "width": "线条粗细（px）",
+    "opacity": "整体不透明度：越低越透出底图",
+    "fill": "给形状加半透明填充",
+    "fill_opacity": "填充色的浓度",
+    "corner_radius": "矩形/聚光灯的圆角半径",
+    "arrow_style": "箭头画法：实心 / 空心 / 双向",
+    "font_size": "字号（px）",
+    "bold": "加粗文字",
+    "italic": "斜体文字",
+    "text_outline": "给文字加描边，浅色底图上更清楚",
+    "text_background": "给文字加底色块",
+    "text_bg_color": "文字底色块的颜色",
+    "font_family": "文字字体（「默认」会按有无中日韩字形自动挑）",
+    "number_style": "序号外框：圆 / 方 / 纯数字",
+    "block": "马赛克方块大小（px）",
+    "blur_radius": "模糊半径（px）",
+    "enabled": "是否套用美化外框",
+    "background": "外框背景：渐变 / 纯色 / 毛玻璃 / 透明",
+    "gradient": "一键套用预设渐变",
+    "padding": "图片四周留白（px）",
+    "radius": "外框圆角（px）",
+    "shadow": "外框阴影扩散（px）",
+    "border_width": "外框描边宽度（px）",
+    "border_color": "外框描边颜色",
 }
 
 #: 工具名 → 所属组
@@ -200,8 +246,13 @@ class _ToolGroupButton(QToolButton):
         for name, icon_name, tip in self.members:
             if name == self.current:
                 self.setIcon(icons.icon(icon_name, "#E8E8EF", 19))
-                suffix = "　（再点一次切换同族工具）" if len(self.members) > 1 else ""
-                self.setToolTip(tip + suffix)
+                description = TOOL_DESCRIPTIONS.get(name, "")
+                lines = [tip]
+                if description:
+                    lines.append(description)
+                if len(self.members) > 1:
+                    lines.append("再点一次切换同族工具（右键也可展开）")
+                self.setToolTip("\n".join(lines))
                 break
 
     def paintEvent(self, event) -> None:  # type: ignore[no-untyped-def]  # noqa: N802
@@ -228,17 +279,20 @@ class _Swatch(QWidget):
     **不用 QPushButton + border-radius**：在 18px 这种尺寸下，QSS 的圆角会因为
     按钮被布局拉伸而画成「上圆下方」的拱形（实测就是这样）。自绘椭圆完全可控，
     而且顺带能画出悬停时的白色描边。
+
+    提示文案按视觉规范给「中文色名 + HEX」：只显示 HEX 时用户还得自己脑补
+    ``#CA312E`` 到底是朱砂还是砖红。
     """
 
     picked = Signal(str)
 
-    def __init__(self, color: str, parent: QWidget | None = None) -> None:
+    def __init__(self, color: str, parent: QWidget | None = None, *, name: str = "") -> None:
         super().__init__(parent)
         self.color = color
         self.hovered = False
         self.setFixedSize(18, 18)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip(color)
+        self.setToolTip(f"{name} {color}" if name else color)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
 
     def paintEvent(self, event) -> None:  # type: ignore[no-untyped-def]  # noqa: N802
@@ -359,7 +413,7 @@ class _WidthDot(QWidget):
         self.hovered = False
         self.setFixedSize(20, 20)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip(f"{value} px")
+        self.setToolTip(f"粗细 {value} px")
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
 
     def paintEvent(self, event) -> None:  # type: ignore[no-untyped-def]  # noqa: N802
@@ -455,6 +509,7 @@ class _PropertyBar(QWidget):
                 widget = self._build_frame_widget(key)
                 if widget is None:
                     continue
+                self._set_hint(widget, key)
                 self._layout.addWidget(widget)
                 self._widgets[key] = widget
             self._layout.addStretch(1)
@@ -496,6 +551,7 @@ class _PropertyBar(QWidget):
             chip.setFixedHeight(20)
             chip.setCursor(Qt.CursorShape.PointingHandCursor)
             chip.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            chip.setToolTip(f"{name}渐变背景")
             chip.setStyleSheet(f"""
                 QPushButton {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:1,
                                 stop:0 {start}, stop:1 {end});
@@ -558,7 +614,19 @@ class _PropertyBar(QWidget):
         label.setStyleSheet("color:#8E8E9C; font-size:11px; background:transparent;")
         return label
 
+    def _set_hint(self, widget: QWidget, key: str) -> None:
+        """给属性控件挂上悬停说明（键有文案才挂，避免空提示）。"""
+        hint = PROP_HINTS.get(key, "")
+        if hint:
+            widget.setToolTip(hint)
+
     def _build(self, key: str) -> QWidget | None:  # noqa: ANN201
+        widget = self._build_property(key)
+        if widget is not None:
+            self._set_hint(widget, key)
+        return widget
+
+    def _build_property(self, key: str) -> QWidget | None:  # noqa: ANN201
         if key == "color":
             return self._build_color()
         if key == "width":
@@ -608,9 +676,12 @@ class _PropertyBar(QWidget):
         row.setAlignment(Qt.AlignmentFlag.AlignVCenter)
         # 用 spec 里那套「对纯白/纯黑都 ≥3:1」的 10 色板，而不是随手挑的颜色
         palette = list(getattr(self.theme, "palette", None) or DEFAULT_PALETTE)[:10]
+        #: HEX → 中文色名（提示文案「朱砂 #CA312E」）
+        names = {str(entry.get("base", "")).upper(): str(entry.get("name", ""))
+                 for entry in getattr(self.theme, "annotation_palette", ())}
         self._swatches: list[_Swatch] = []
         for color in palette:
-            swatch = _Swatch(color, holder)
+            swatch = _Swatch(color, holder, name=names.get(color.upper(), ""))
             swatch.picked.connect(lambda c: self.changed.emit("color", c))
             row.addWidget(swatch)
             self._swatches.append(swatch)
@@ -632,6 +703,7 @@ class _PropertyBar(QWidget):
         combo.setMinimumWidth(110)
         combo.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         combo.setCursor(Qt.CursorShape.PointingHandCursor)
+        combo.setToolTip("选择文字字体")
         combo.setStyleSheet("""
             QComboBox { background: rgba(255,255,255,0.07);
                         border:1px solid rgba(255,255,255,0.14); border-radius:6px;
@@ -889,6 +961,10 @@ class CaptureToolbar(QWidget):
         self._build()
         self.set_state(has_selection=False, tool="")
         self._apply_style()
+        #: 截图期间键盘焦点在遮罩窗口上，Qt 不会给未激活窗口派发 ToolTip 事件，
+        #: 原生的 setToolTip 在工具条上一条都显示不出来 —— 自己画气泡。
+        self.tip_controller = ToolTipController(self, theme,
+                                                tip_provider=self._disabled_reason)
 
     # ------------------------------------------------------------------ #
     def _apply_style(self) -> None:
@@ -933,12 +1009,12 @@ class CaptureToolbar(QWidget):
         # ---- 截图模式 ----
         self.mode_buttons: dict[str, ToolButton] = {}
         for name, icon_name, tip in (
-            ("region", "region", "区域截图（拖动选择）"),
-            ("window", "window", "窗口截图（点击窗口；双击直接确认）"),
-            ("full", "fullscreen", "全屏截图"),
-            ("monitor", "monitor", "当前显示器"),
-            ("repeat", "repeat", "重复上次区域"),
-            ("delay", "delay", "延时截图"),
+            ("region", "region", "区域截图：拖动框选，Ctrl+A 全选"),
+            ("window", "window", "窗口截图：点击窗口（双击直接确认）"),
+            ("full", "fullscreen", "全屏截图：选中整块虚拟桌面"),
+            ("monitor", "monitor", "当前显示器：只截光标所在的屏幕"),
+            ("repeat", "repeat", "重复上次区域：沿用上一次的框选范围"),
+            ("delay", "delay", "延时截图：倒计时结束后再抓屏"),
         ):
             button = ToolButton(icon_name, tip, size=32)
             button.clicked.connect(lambda _=False, n=name: self.mode_requested.emit(n))
@@ -984,31 +1060,33 @@ class CaptureToolbar(QWidget):
         self.save_button = ToolButton("save", "保存文件 (Ctrl+S)", size=32)
         self.save_button.clicked.connect(lambda: self.action_requested.emit("save"))
         tools_layout.addWidget(self.save_button)
-        self.pin_button = ToolButton("pin", "贴图到屏幕 (Ctrl+T)", size=32)
+        self.pin_button = ToolButton("pin", "贴图钉在屏幕上 (Ctrl+T)", size=32)
         self.pin_button.clicked.connect(lambda: self.action_requested.emit("pin"))
         tools_layout.addWidget(self.pin_button)
-        self.editor_button = ToolButton("beautify", "打开完整编辑器 (Ctrl+E)", size=32)
+        self.editor_button = ToolButton("beautify", "在完整编辑器中打开 (Ctrl+E)", size=32)
         self.editor_button.clicked.connect(lambda: self.action_requested.emit("editor"))
         tools_layout.addWidget(self.editor_button)
         tools_layout.addWidget(self._separator())
 
         # ---- 进阶能力（可能不可用，置灰并说明原因）----
         caps = self.capabilities
-        self.ocr_button = ToolButton("scan-text", "OCR 取字 (O)", size=32)
+        self.ocr_button = ToolButton("scan-text", "OCR 取字 (O)：识别选区里的文字", size=32)
         self.ocr_button.clicked.connect(lambda: self.action_requested.emit("ocr"))
         self.ocr_button.setEnabled(bool(caps is None or getattr(caps, "ocr", False)))
         if not self.ocr_button.isEnabled():
             self.ocr_button.setToolTip("OCR 不可用：请安装 tesseract-ocr 或 rapidocr-onnxruntime")
         tools_layout.addWidget(self.ocr_button)
 
-        self.scroll_button = ToolButton("scrollshot", "长截图（用户自己滚动拼接）", size=32)
+        self.scroll_button = ToolButton(
+            "scrollshot", "滚动长截图 (Ctrl+L)：框选内容区后自己滚动，自动拼接", size=32)
         self.scroll_button.clicked.connect(lambda: self.action_requested.emit("scroll"))
         self.scroll_button.setEnabled(bool(caps is None or getattr(caps, "scroll_capture", False)))
         if not self.scroll_button.isEnabled():
             self.scroll_button.setToolTip("长截图需要 X11 会话（Wayland 下受限）")
         tools_layout.addWidget(self.scroll_button)
 
-        self.record_button = ToolButton("record-ring", "录制所选区域 (V) · 右键：快速设置", size=32)
+        self.record_button = ToolButton(
+            "record-ring", "录制所选区域 (Ctrl+R) · 右键：快速设置", size=32)
         self.record_button.clicked.connect(lambda: self.action_requested.emit("record"))
         self.record_button.setEnabled(bool(caps is None or getattr(caps, "recording", False)))
         if not self.record_button.isEnabled():
@@ -1063,6 +1141,32 @@ class CaptureToolbar(QWidget):
         line.setFixedHeight(22)
         line.setStyleSheet("background:rgba(255,255,255,0.13); border:none;")
         return line
+
+    def _disabled_reason(self, widget: QWidget) -> str:
+        """禁用按钮的悬停补充说明：告诉用户「怎么才能用」。
+
+        没有选区时整排标注/输出按钮都是灰的；只显示各自的功能说明会让用户
+        以为按钮坏了。这里按状态给一句可执行的下一步。
+
+        能力缺失（无 OCR / 无 ffmpeg / 非 X11）的按钮自带安装指引，不能再
+        盖一句「先框选区域」—— 那会让用户框完发现按钮还是灰的。
+        """
+        if widget.isEnabled():
+            return ""
+        if widget in self._capability_blocked():
+            return ""
+        return "先拖动框选区域，按钮才会启用"
+
+    def _capability_blocked(self) -> tuple[QWidget, ...]:
+        """因能力缺失而禁用的按钮（与「还没框选」区分开）。"""
+        caps = self.capabilities
+        blocked: list[QWidget] = []
+        for name, attribute in (("ocr", "ocr"), ("scroll", "scroll_capture"),
+                                ("record", "recording")):
+            supported = True if caps is None else bool(getattr(caps, attribute, True))
+            if not supported:
+                blocked.append(getattr(self, f"{name}_button"))
+        return tuple(blocked)
 
     def _new_popup_menu(self) -> QMenu:
         """深色半透明弹出菜单（工具组展开与录屏快速设置共用同一外观）。"""
@@ -1149,6 +1253,7 @@ class CaptureToolbar(QWidget):
         return menu
 
     def _show_record_menu(self) -> None:
+        self.tip_controller.hide()
         menu = self._build_record_menu()
         if menu is None:
             return
@@ -1175,6 +1280,7 @@ class CaptureToolbar(QWidget):
         if len(button.members) < 2:
             self.tool_changed.emit(button.current)
             return
+        self.tip_controller.hide()
         menu = self._new_popup_menu()
         for name, icon_name, tip in button.members:
             action = QAction(icons.icon(icon_name, self.theme.text, 16), tip, menu)
@@ -1295,6 +1401,15 @@ class CaptureToolbar(QWidget):
         self.move(max(screen_rect.x() + 6, x), y)
 
     # ------------------------------------------------------------------ #
+    def showEvent(self, event) -> None:  # type: ignore[no-untyped-def]  # noqa: N802
+        super().showEvent(event)
+        self.tip_controller.start()
+
+    def hideEvent(self, event) -> None:  # type: ignore[no-untyped-def]  # noqa: N802
+        # 工具条隐藏后气泡必须一起走，否则会孤零零留在遮罩上
+        self.tip_controller.stop()
+        super().hideEvent(event)
+
     def keyPressEvent(self, event) -> None:  # type: ignore[no-untyped-def]  # noqa: N802
         handler = getattr(self, "key_handler", None)
         if callable(handler) and handler(event):

@@ -822,6 +822,8 @@ class CaptureOverlay(QWidget):
             X11.instance().raise_window(int(toolbar.winId()))
         except Exception as exc:  # noqa: BLE001 - 没有 X11 时退化为 Qt 的 raise_
             log.debug("原生 raise 工具条失败，仅用 Qt raise_：%s", exc)
+        # 悬停气泡也是 override-redirect 顶层窗口，只提工具条会让它沉到遮罩后面
+        toolbar.tip_controller.raise_tip()
 
     def _first_paint(self) -> None:
         for window in self.windows:
