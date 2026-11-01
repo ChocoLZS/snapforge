@@ -37,11 +37,11 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QFontDatabase, QPainter, QPainterPath
-from PySide6.QtWidgets import (QColorDialog, QComboBox, QFrame, QHBoxLayout, QLabel, QMenu,
-                               QPushButton, QSizePolicy, QSlider, QToolButton, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import (QColorDialog, QComboBox, QFrame, QHBoxLayout, QLabel, QLayout,
+                               QMenu, QPushButton, QSizePolicy, QSlider, QToolButton,
+                               QVBoxLayout, QWidget)
 
 from ...core.config import DEFAULT_PALETTE, QUALITY_PRESET_LABELS
 from ...core.log import get_logger
@@ -163,6 +163,10 @@ PROP_LABELS: dict[str, str] = {
     "text_background": "文字底色", "number_style": "序号", "block": "马赛克块",
     "blur_radius": "模糊", "fill_opacity": "填充浓度", "corner_radius": "圆角",
     "text_outline": "描边", "font_family": "字体", "text_bg_color": "底色",
+    # 美化外框属性：缺了这几条时属性条会直接显示英文键名（padding / radius …）
+    "enabled": "启用", "background": "背景", "gradient": "渐变",
+    "padding": "内边距", "radius": "圆角", "shadow": "阴影",
+    "border_width": "边框", "border_color": "边框色",
 }
 
 #: 字体下拉的候选（系统里实际装了的才会显示）。空字符串 = 「默认」
@@ -453,6 +457,9 @@ class _PropertyBar(QWidget):
         self._layout = QHBoxLayout(self)
         self._layout.setContentsMargins(10, 4, 10, 5)
         self._layout.setSpacing(10)
+        #: 收窄前的原始间距/边距（窗口变宽时还原回舒适值）
+        self._base_spacing = 10
+        self._base_margins = (10, 4, 10, 5)
         self._style = None
         self._tool = ""
         self._widgets: dict[str, QWidget] = {}
@@ -607,6 +614,70 @@ class _PropertyBar(QWidget):
                 widget.setParent(None)
                 widget.deleteLater()
         self._widgets = {}
+
+    def fit_to_width(self, available: int) -> bool:
+        """把属性条压进 ``available`` 宽：先收间距，再收边距，最后收滑杆。
+
+        美化属性条（背景 + 预设 + 5 个滑杆 + 描边色）自然宽度会到 1314px，
+        在 1280 宽的屏幕上整条工具条右端会跑出屏幕 —— 取消按钮直接点不到。
+        这里只在**放不下时**收窄，屏幕够宽时保持原始间距。
+        """
+        spacing = self._base_spacing
+        while self.natural_width() > available and spacing > 2:
+            spacing -= 2
+            self._layout.setSpacing(spacing)
+        if self.natural_width() > available:
+            left, top, right, bottom = self._base_margins
+            self._layout.setContentsMargins(2, top, 2, bottom)
+        return self.natural_width() <= available
+
+    # ------------------------------------------------------------------ #
+    def _content_size(self) -> QSize:
+        """按布局项自身的 hint 直接算内容尺寸。
+
+        **不能用 ``_layout.sizeHint()``**：刚从构建函数里加进来的子控件在
+        Qt 完成一次布局 pass 之前仍被当作 hidden，``QWidgetItem::isEmpty()``
+        为真，整个布局的 hint 会缩成只有边距的 20px。工具条据此判断「放得下」
+        就会漏掉收窄，属性条（美化模式 1316px）于是把取消按钮顶到屏幕外。
+        直接读每个 item 的 sizeHint 不受可见性影响。
+        """
+        margins = self._layout.contentsMargins()
+        spacing = self._layout.spacing()
+        widths: list[int] = []
+        heights: list[int] = []
+        for index in range(self._layout.count()):
+            item = self._layout.itemAt(index)
+            if item is None:
+                continue
+            widget = item.widget()
+            hint = widget.sizeHint() if widget is not None else item.sizeHint()
+            if hint.width() <= 0 and hint.height() <= 0:
+                continue  # addStretch 的空白弹簧
+            widths.append(max(0, hint.width()))
+            heights.append(max(0, hint.height()))
+        width = margins.left() + margins.right()
+        height = margins.top() + margins.bottom()
+        if widths:
+            width += sum(widths) + spacing * (len(widths) - 1)
+            height += max(heights)
+        return QSize(width, height)
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        if self._layout.count() == 0:
+            return super().sizeHint()
+        return self._content_size()
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        return self.sizeHint()
+
+    def natural_width(self) -> int:
+        """当前间距/边距下的自然宽度（构造完就能读到真值，不依赖布局 pass）。"""
+        return int(self._content_size().width())
+
+    def reset_width(self) -> None:
+        """恢复原始间距/边距（窗口换到更宽的屏幕或属性条重建时调用）。"""
+        self._layout.setSpacing(self._base_spacing)
+        self._layout.setContentsMargins(*self._base_margins)
 
     # ------------------------------------------------------------------ #
     def _label(self, text: str) -> QLabel:
@@ -958,6 +1029,8 @@ class CaptureToolbar(QWidget):
         self._tool = ""
         self._decorate = False
         self._frame = None
+        #: 最近一次贴靠的屏幕矩形（工具条宽度随属性条变化时用来重新收边）
+        self._screen_rect: QRect | None = None
         self._build()
         self.set_state(has_selection=False, tool="")
         self._apply_style()
@@ -1001,6 +1074,10 @@ class CaptureToolbar(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
+        # 尺寸始终跟内容一致：属性条的出现/消失会改变工具条宽高，交给布局
+        # 自己收放，比在各处手动 adjustSize 可靠（后者常吃到过期的 hint 缓存，
+        # 结果就是属性条已经换行、窗口还留着上一个尺寸）。
+        outer.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)
 
         tools_layout = QHBoxLayout()
         tools_layout.setContentsMargins(7, 5, 7, 5)
@@ -1338,6 +1415,7 @@ class CaptureToolbar(QWidget):
             self.pos_label.setText(f"({region_pos[0]}, {region_pos[1]})")
         self.hint_label.setText(hint)
         self.adjustSize()
+        self._reclamp()
 
     def set_tool(self, tool: str) -> None:
         self._tool = tool or ""
@@ -1351,6 +1429,7 @@ class CaptureToolbar(QWidget):
         elif self._style is not None:
             self.property_bar.update_for(self._tool, self._style)
         self.adjustSize()
+        self._reclamp()
 
     def set_decorate(self, active: bool, frame) -> None:  # noqa: ANN001
         """切换美化模式；``frame`` 是绑定的 :class:`FrameConfig`。"""
@@ -1366,6 +1445,7 @@ class CaptureToolbar(QWidget):
             if self._style is not None:
                 self.property_bar.update_for(self._tool, self._style)
         self.adjustSize()
+        self._reclamp()
 
     def set_undo_redo(self, can_undo: bool, can_redo: bool) -> None:
         self.undo_button.setEnabled(can_undo)
@@ -1374,31 +1454,69 @@ class CaptureToolbar(QWidget):
     def update_style_display(self, style) -> None:  # noqa: ANN001
         self._style = style
         self.property_bar.update_for(self._tool, style)
+        self.adjustSize()
+        self._reclamp()
 
     # ------------------------------------------------------------------ #
     # 位置
     # ------------------------------------------------------------------ #
     def reposition(self, anchor, screen_rect) -> None:  # type: ignore[no-untyped-def]
         """把工具条贴在锚点附近，并保证完整落在屏幕内。"""
+        self._screen_rect = QRect(screen_rect)
         self.adjustSize()
         width, height = self.width(), self.height()
-        x = int(anchor.x() - width / 2)
-        y = int(anchor.y() + 10)
         left = int(screen_rect.x()) + 6
         right = int(screen_rect.x() + screen_rect.width()) - width - 6
         top = int(screen_rect.y()) + 6
         bottom = int(screen_rect.y() + screen_rect.height()) - height - 6
+        x = int(anchor.x() - width / 2)
+        y = int(anchor.y() + 10)
         if y > bottom:
             y = int(anchor.y() - height - 10)
         x = max(left, min(x, right))
         y = max(top, min(y, bottom))
         self.move(x, y)
+        self._reclamp()
 
     def reposition_at_bottom_center(self, screen_rect) -> None:  # type: ignore[no-untyped-def]
+        self._screen_rect = QRect(screen_rect)
         self.adjustSize()
         x = screen_rect.x() + (screen_rect.width() - self.width()) // 2
         y = screen_rect.y() + screen_rect.height() - self.height() - 24
         self.move(max(screen_rect.x() + 6, x), y)
+        self._reclamp()
+
+    def _reclamp(self) -> None:
+        """尺寸变化后重新贴回屏幕内。
+
+        二级属性条只在选中工具后出现，会把工具条撑宽 300–600px。若不重新
+        贴边，工具条右半边（保存/贴图/OCR/取消）会整排跑到屏幕外 —— 实测
+        1280 宽屏上选中工具后就这样，用户以为那些按钮消失了。
+
+        比屏幕还宽时先收窄属性条（:meth:`_PropertyBar.fit_to_width`）：
+        美化属性条的自然宽度 1316px > 1280，不收窄就会顶掉最右侧的取消按钮。
+        布局自身是 ``SetFixedSize``，所以调完间距/边距窗口会跟着变；这里只
+        需要在宽度确定后把位置收回屏幕内。
+        """
+        screen = self._screen_rect
+        if screen is None:
+            return
+        available = screen.width() - 12
+        self.property_bar.reset_width()
+        if self.property_bar.natural_width() > available:
+            self.property_bar.fit_to_width(available)
+        layout = self.layout()
+        if layout is not None:
+            layout.activate()
+        width, height = self.width(), self.height()
+        left = screen.x() + 6
+        top = screen.y() + 6
+        right = screen.x() + screen.width() - width - 6
+        bottom = screen.y() + screen.height() - height - 6
+        x = max(left, min(self.x(), right))
+        y = max(top, min(self.y(), bottom))
+        if (x, y) != (self.x(), self.y()):
+            self.move(x, y)
 
     # ------------------------------------------------------------------ #
     def showEvent(self, event) -> None:  # type: ignore[no-untyped-def]  # noqa: N802
