@@ -425,7 +425,11 @@ Window {
                         }
 
                         IconButton {
-                            api: win.api; iconName: "star"; tip: "只看收藏"
+                            objectName: "favoritesFilter"
+                            api: win.api
+                            iconName: checked ? "star-yellow" : "star-white"
+                            iconSize: 22
+                            tip: checked ? "显示全部" : "只看收藏"
                             checkable: true; checked: win.favoritesOnly
                             onClicked: {
                                 win.favoritesOnly = !win.favoritesOnly
@@ -640,9 +644,19 @@ Window {
                         color: Theme.surfaceInset
                         Image {
                             id: detailPreview
+                            objectName: "detailPreview"
                             anchors.fill: parent
                             anchors.margins: 6
-                            source: { var r = win.selectedRecord(); return r ? r.full : "" }
+                            // 详情面板仅需预览尺寸，隐藏窗口时释放图片。
+                            source: {
+                                if (!win.visible) return ""
+                                var r = win.selectedRecord()
+                                if (!r) return ""
+                                if (Screen.devicePixelRatio <= 1 && r.thumb) return r.thumb
+                                return r.full || r.thumb
+                            }
+                            sourceSize: Qt.size(640, 384)
+                            cache: false
                             fillMode: Image.PreserveAspectFit
                             asynchronous: true
                         }

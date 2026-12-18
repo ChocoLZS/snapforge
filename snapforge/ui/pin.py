@@ -16,6 +16,7 @@ from PySide6.QtGui import (QAction, QColor, QCursor, QGuiApplication, QImage, QK
                            QPen, QTransform, QWheelEvent)
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
+from ..core.capture import KIND_IMPORT, Capture
 from ..core.clipboard import notify, set_clipboard_image, set_clipboard_text
 from ..core.config import Settings
 from ..core.exporter import ExportOptions, export_image, save_image
@@ -114,13 +115,17 @@ class PinWindow(QWidget):
 
         self._build_buttons()
         self._apply_size()
-        self._fit_scale_to_screen()
-        if rect is not None:
+        if rect is not None and rect.isValid():
+            # 新截图用原选区定位，避免按鼠标所在屏幕缩放或挪动跨屏选区。
             self.move(rect.topLeft())
         else:
-            cursor = QCursor.pos()
-            self.move(cursor.x() - self.width() // 2, cursor.y() - self.height() // 2)
-        self._clamp_to_screen()
+            self._fit_scale_to_screen()
+            if rect is not None:  # 恢复历史贴图时只有位置，屏幕布局可能已变化
+                self.move(rect.topLeft())
+            else:
+                cursor = QCursor.pos()
+                self.move(cursor.x() - self.width() // 2, cursor.y() - self.height() // 2)
+            self._clamp_to_screen()
         # 鼠标穿透是**每张贴图自己的会话内开关**（右键菜单切换），
         # 不再读取全局配置：一旦持久化，之后所有新贴图都穿透，
         # 点击落到下层窗口 —— 用户看到的就是"贴图像透明了、点什么都没反应"。
@@ -597,9 +602,35 @@ class PinManager:
                                  Qt.ConnectionType.QueuedConnection)
 
     # ------------------------------------------------------------------ #
+    def create_capture(self, capture: Capture, *, image: QImage | None = None) -> PinWindow:
+        """将原生像素选区转换为 Qt 桌面坐标，编辑后的图片也沿用截图锚点。"""
+        source = capture.image if image is None else image
+        if capture.kind == KIND_IMPORT or not capture.qrect().isValid():
+            return self.create(source)
+
+        x, y, width, height = capture.rect
+        monitor = capture.monitor
+        ratio = monitor.scale if monitor else float(source.devicePixelRatio())
+        if monitor:
+            # 只有屏内偏移需要缩放，副屏原点可能为负。
+            x = monitor.logical_x + round((x - monitor.x) / ratio)
+            y = monitor.logical_y + round((y - monitor.y) / ratio)
+        if self.settings.frame.enabled and source.width() > width and source.height() > height:
+            from ..core.decorate import frame_content_offset
+
+            dx, dy = frame_content_offset(self.settings.frame)
+            x -= round(dx / ratio)
+            y -= round(dy / ratio)
+        pinned = QImage(source)
+        pinned.setDevicePixelRatio(ratio)
+        return self.create(pinned, rect=QRect(x, y, max(1, round(width / ratio)),
+                                              max(1, round(height / ratio))))
+
     def create(self, image: QImage, *, rect: QRect | None = None,
                scale: float | None = None, opacity: int | None = None) -> PinWindow:
-        window = PinWindow(_tag_screen_scale(image), self.settings, self.theme, rect=rect,
+        if rect is None or not rect.isValid():
+            image = _tag_screen_scale(image)
+        window = PinWindow(image, self.settings, self.theme, rect=rect,
                            history=self.history, scale=scale, opacity=opacity)
         window._manager = self  # noqa: SLF001 - 贴图需要访问同组窗口做吸附
         window._controller = self.controller  # noqa: SLF001

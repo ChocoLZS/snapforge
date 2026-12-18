@@ -262,8 +262,12 @@ class _Card(QWidget):
         self.strip.hide()
         self.strip.action.connect(lambda name: self.action_requested.emit(self.item, name))
 
-        self.star = IconButton("star", theme, tooltip="收藏 / 取消收藏", size=13, parent=self)
-        self.star.setFixedSize(22, 22)
+        self.star = IconButton("star-white", theme, size=21, parent=self)
+        self.star.setFixedSize(24, 24)
+        self.star.setStyleSheet("""
+            QToolButton { background: rgba(0,0,0,122); border: none; border-radius: 12px; }
+            QToolButton:hover { background: rgba(0,0,0,184); }
+        """)
         self.star.clicked.connect(lambda: self.favorite_toggled.emit(self.item))
         self.star.hide()
 
@@ -282,6 +286,9 @@ class _Card(QWidget):
     # ------------------------------------------------------------------ #
     def _apply_data(self) -> None:
         item = self.item
+        self.star.set_icon("star-yellow" if item.favorite else "star-white")
+        self.star.setToolTip("取消收藏" if item.favorite else "收藏")
+        self.star.setVisible(bool(item.favorite) or self.hovered)
         self.caption.setText(f"{item.relative_text()} · {item.size_text()}")
         # 时间/尺寸用等宽数字，避免卡片之间数字宽度跳动（规范 §5.4）
         font = QFont(self.caption.font())
@@ -310,9 +317,10 @@ class _Card(QWidget):
     def _place_overlays(self) -> None:
         self.strip.adjustSize()
         x = self.thumb.x() + self.thumb.width() - self.strip.width() - 8
-        self.strip.move(max(self.thumb.x() + 4, x), self.thumb.y() + 8)
-        self.star.move(self.thumb.x() + self.thumb.width() - 28, self.thumb.y() + 6)
-        self.badge.move(self.thumb.x() + 6, self.thumb.y() + 6)
+        strip_y = 36 if x < self.thumb.x() + 34 else 8
+        self.strip.move(max(self.thumb.x() + 4, x), self.thumb.y() + strip_y)
+        self.star.move(self.thumb.x() + 6, self.thumb.y() + 6)
+        self.badge.move(self.thumb.x() + 6, self.thumb.y() + self.thumb.height() - 26)
 
     def resizeEvent(self, event) -> None:  # type: ignore[no-untyped-def]  # noqa: N802
         super().resizeEvent(event)
@@ -628,7 +636,7 @@ class LibraryWindow(FramelessWindow):
             self._segment_buttons.append(button)
         bar.addWidget(segments)
 
-        self.favorite_button = IconButton("star", self.theme, tooltip="只看收藏", size=15,
+        self.favorite_button = IconButton("star-white", self.theme, tooltip="只看收藏", size=22,
                                           checkable=True)
         self.favorite_button.setFixedSize(34, 34)
         self.favorite_button.toggled.connect(self._on_favorites)
@@ -1015,6 +1023,8 @@ class LibraryWindow(FramelessWindow):
 
     def _on_favorites(self, checked: bool) -> None:
         self._favorites_only = bool(checked)
+        self.favorite_button.set_icon("star-yellow" if checked else "star-white")
+        self.favorite_button.setToolTip("显示全部" if checked else "只看收藏")
         self._schedule_refresh()
 
     def _schedule_refresh(self) -> None:

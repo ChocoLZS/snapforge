@@ -88,6 +88,10 @@ def test_overlay_record_fullscreen_starts_controller(monkeypatch):
     from snapforge.app import SnapForgeApp
 
     app_stub = SnapForgeApp.__new__(SnapForgeApp)
+    from PySide6.QtCore import QTimer
+
+    app_stub._capture_idle = QTimer()
+    app_stub._capture_idle.setSingleShot(True)
     app_stub._ipc_pending = None
     started: list[str] = []
 

@@ -105,6 +105,7 @@ Rectangle {
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.margins: 8
+                anchors.topMargin: parent.width < width + 48 ? 38 : 8
                 height: 28
                 width: stripRow.implicitWidth + 8
                 radius: Theme.radiusSm
@@ -150,11 +151,18 @@ Rectangle {
                 anchors.top: parent.top
                 anchors.margins: 8
                 width: 24; height: 24; radius: 12
-                color: fma.containsMouse ? Theme.surfaceHoverStrong : "transparent"
+                objectName: "favoriteBadge"
+                color: Qt.rgba(0, 0, 0, fma.containsMouse ? 0.72 : 0.48)
                 visible: root.item.favorite === true || root.hovered
+                ToolTip.visible: fma.containsMouse
+                ToolTip.text: root.item.favorite ? "取消收藏" : "收藏"
+                ToolTip.delay: 450
                 AppIcon {
-                    anchors.centerIn: parent; api: root.api; name: "star"; size: 14
-                    opacityScale: root.item.favorite ? 1.0 : 0.55
+                    objectName: "favoriteStar"
+                    anchors.centerIn: parent
+                    api: root.api
+                    size: 21
+                    name: root.item.favorite ? "star-yellow" : "star-white"
                 }
                 MouseArea {
                     id: fma
@@ -168,7 +176,7 @@ Rectangle {
             // ---- 选中勾选圆（非批量模式）----
             Rectangle {
                 anchors.left: parent.left
-                anchors.top: parent.top
+                anchors.bottom: parent.bottom
                 anchors.margins: 8
                 width: 20; height: 20; radius: 10
                 color: Theme.accentSolid
@@ -183,8 +191,9 @@ Rectangle {
             // ---- 批量模式勾选框：始终可见、可直接点，勾选态实心 ----
             Rectangle {
                 id: batchBox
+                objectName: "batchBox"
                 anchors.left: parent.left
-                anchors.top: parent.top
+                anchors.bottom: parent.bottom
                 anchors.margins: 8
                 width: 24; height: 24; radius: 12
                 visible: root.batchMode

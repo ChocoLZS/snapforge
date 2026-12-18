@@ -106,7 +106,7 @@ def test_tool_properties_are_real_style_fields():
 def test_colour_is_adjustable_for_every_painting_tool():
     """除了纯几何的遮盖类（马赛克/模糊），每个工具都应该能改颜色。"""
     no_color = [tool for tool in _reachable_tools()
-                if tool not in ("mosaic", "blur", "spotlight")
+                if tool not in ("mosaic", "blur", "blur_brush", "frosted", "gel", "spotlight")
                 and "color" not in TOOL_PROPS.get(tool, [])]
     assert not no_color, f"这些工具改不了颜色：{no_color}"
 

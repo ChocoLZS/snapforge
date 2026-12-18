@@ -72,7 +72,9 @@ def test_qml_card_click_zones_reach_their_own_controls(theme_registered):
         # ---- 批量模式：勾选框点击 = toggled；点空白 = activated（批量切换）----
         card.setProperty("batchMode", True)
         qapp.processEvents()
-        _click(view, 20, 20)            # 勾选框中心（thumb 边距8 + 半径12）
+        box = card.findChild(QObject, "batchBox")
+        center = box.mapToScene(box.boundingRect().center()).toPoint()
+        _click(view, center.x(), center.y())
         assert events == ["toggled"], f"勾选框点击被吞：{events}"
         events.clear()
         _click(view, 210, 160)          # 卡片正文（说明文字区）
