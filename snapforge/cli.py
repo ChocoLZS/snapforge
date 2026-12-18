@@ -374,7 +374,7 @@ def _cmd_capture(args: argparse.Namespace) -> int:
 
         application, app = create_app(sys.argv)
         if args.pin:
-            app.pin_manager.create(capture.image)
+            app.pin_manager.create_capture(capture)
         if args.edit:
             app.open_editor(capture)
         application.exec()

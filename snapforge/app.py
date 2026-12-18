@@ -193,7 +193,7 @@ class SnapForgeApp(QObject):
         if request.get("copy"):
             set_clipboard_image(capture.image, path=Path(saved) if saved else None)
         if request.get("pin"):
-            self.pin_manager.create(capture.image)
+            self.pin_manager.create_capture(capture)
         if request.get("edit"):
             self.open_editor(capture)
         self._ipc.respond({
@@ -525,7 +525,7 @@ class SnapForgeApp(QObject):
             self.open_editor(capture)
             return
         if action == "pin":
-            self.pin_manager.create(image)
+            self.pin_manager.create_capture(capture)
             self._record(capture, "pin")
             self._toast("已贴到屏幕")
             return
@@ -593,7 +593,7 @@ class SnapForgeApp(QObject):
         capture = source if isinstance(source, Capture) else Capture(image=source, kind=KIND_REGION)
         window = EditorWindow(capture, self.settings, self.theme, history=self.history,
                               source_label=capture.kind)
-        window.pin_requested.connect(self._pin_from_editor)
+        window.pin_requested.connect(lambda image: self._pin_from_editor(capture, image))
         window.ocr_requested.connect(lambda image: self.run_ocr(image, from_editor=window))
         window.closed.connect(lambda: self._forget_editor(window))
         self.editor_windows.append(window)
@@ -736,8 +736,8 @@ class SnapForgeApp(QObject):
         if window in self.editor_windows:
             self.editor_windows.remove(window)
 
-    def _pin_from_editor(self, image: QImage) -> None:
-        self.pin_manager.create(image)
+    def _pin_from_editor(self, capture: Capture, image: QImage) -> None:
+        self.pin_manager.create_capture(capture, image=image)
         self._toast("已贴到屏幕")
 
     def run_ocr(self, image: QImage, *, capture: Capture | None = None,
