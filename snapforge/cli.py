@@ -897,7 +897,37 @@ def _start_gui(args: argparse.Namespace) -> int:
         from PySide6.QtCore import QTimer
 
         QTimer.singleShot(0, notify_ready)
-    return application.exec()
+        return application.exec()
+    return _run_foreground(application, app)
+
+
+def _run_foreground(application, app) -> int:
+    """让 Ctrl+C 唤醒 Qt 主循环，避免 KeyboardInterrupt 打断下一个托盘回调。"""
+    import signal
+
+    from PySide6.QtCore import QSocketNotifier
+
+    reader, writer = socket.socketpair()
+    with reader, writer:
+        reader.setblocking(False)
+        writer.setblocking(False)
+        notifier = QSocketNotifier(reader.fileno(), QSocketNotifier.Type.Read)
+
+        def on_signal() -> None:
+            # wakeup_fd 也会收到其他已注册 Python 处理器的信号。
+            if signal.SIGINT in reader.recv(4096):
+                notifier.setEnabled(False)
+                app.quit()
+
+        notifier.activated.connect(on_signal)
+        previous_fd = signal.set_wakeup_fd(writer.fileno())
+        previous_handler = signal.signal(signal.SIGINT, lambda *_: None)
+        try:
+            return application.exec()
+        finally:
+            notifier.setEnabled(False)
+            signal.signal(signal.SIGINT, previous_handler)
+            signal.set_wakeup_fd(previous_fd)
 
 
 def main(argv: list[str] | None = None) -> int:

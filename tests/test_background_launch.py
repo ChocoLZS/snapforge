@@ -46,3 +46,48 @@ def test_timeout_stops_child(monkeypatch, capsys):
     proc.kill.assert_called_once()
     proc.wait.assert_called_once()
     assert "超时" in capsys.readouterr().err
+
+
+def test_foreground_exit_after_cancel(tmp_path):
+    # 用独立进程测试真实 SIGINT，避免影响 pytest 的信号处理和 Qt 事件循环。
+    script = """
+import os
+import signal
+import sys
+from PySide6.QtCore import QTimer
+from snapforge import app, cli
+
+original = app.create_app
+
+def create(argv):
+    qt, controller = original(argv)
+    qt.setQuitOnLastWindowClosed(False)
+    def cancel_then_exit():
+        # 离屏测试不读取桌面，只跳过冻结屏幕和显示遮罩。
+        app.CaptureOverlay.start = lambda self, *a, **kw: None
+        controller._start_overlay("region", 0)
+        controller.overlay.cancel()
+        assert controller.overlay is None
+        print("cancelled", flush=True)
+        if sys.argv[1] == "tray":
+            menu = controller._build_tray_menu()
+            next(a for a in menu.actions() if a.text() == "退出").trigger()
+        else:
+            os.kill(os.getpid(), signal.SIGINT)
+    QTimer.singleShot(0, cancel_then_exit)
+    QTimer.singleShot(3000, lambda: qt.exit(99))
+    return qt, controller
+
+app.create_app = create
+sys.exit(cli.main(["--foreground", "--tray"]))
+"""
+    for mode in ("tray", "interrupt"):
+        result = subprocess.run(
+            [sys.executable, "-c", script, mode], capture_output=True, text=True, timeout=10,
+            env={**os.environ, "QT_QPA_PLATFORM": "offscreen", "DISPLAY": ":9999",
+                 "SNAPFORGE_LOG": "INFO", "SNAPFORGE_HOME": str(tmp_path), "TMPDIR": str(tmp_path)},
+        )
+        assert "cancelled" in result.stdout, result.stderr
+        assert result.returncode == 0, result.stderr
+        assert "SnapForge 退出" in result.stderr
+        assert "KeyboardInterrupt" not in result.stderr
