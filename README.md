@@ -14,7 +14,7 @@
 [![许可证](https://img.shields.io/badge/license-GPL--3.0--or--later-32D74B)](LICENSE)
 [![平台](https://img.shields.io/badge/platform-Linux%20%7C%20X11%E4%BC%9A%E8%AF%9D%20%7C%20KDE%2FGNOME%2FXfce-FFD60A)](#系统要求)
 [![测试](https://img.shields.io/badge/tests-673%20passed%20%7C%201%20skipped-32D74B)](tests)
-[![依赖](https://img.shields.io/badge/%E4%BE%9D%E8%B5%96-%E9%9B%B6%20sudo%20%C2%B7%20%E7%BA%AF%20Python-9C9CAB)](#安装)
+[![依赖](https://img.shields.io/badge/%E4%BE%9D%E8%B5%96-Qt%206%20%2B%20X11-9C9CAB)](#安装)
 
 简体中文 | [English](#english)
 
@@ -34,7 +34,7 @@ Linux 上不缺截图工具，缺的是**一个把事做完的工具**。调研 
 | Shutter | ✅ | ✅ | ❌ | ❌ | ⚠️ | ❌ | 维护缓慢，依赖重（Perl + 大量 GTK 模块） |
 | Snipaste (Windows/macOS) | ✅ | ✅ | ✅ | ❌ | ⚠️ | ❌ | 贴图是标杆，但 Linux 版缺位 |
 | PixPin (Windows) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 功能标杆，闭源且只有 Windows |
-| **SnapForge** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | **六项全绿，免费开源，零 sudo 依赖** |
+| **SnapForge** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | **六项全绿，免费开源，支持用户级安装** |
 
 SnapForge 不是又一个截图工具，而是把上述工具各自的优点**集成于一体**。
 
@@ -112,7 +112,15 @@ SnapForge 不是又一个截图工具，而是把上述工具各自的优点**�
 
 ## 安装
 
-**推荐：用户级安装脚本（零 sudo，装到 `~/.local`，含启动器、桌面菜单项与图标）**
+Qt 的 X11 插件需要 `libxcb-cursor.so.0`。安装脚本会检查该库。若缺失，Debian / Ubuntu 用户可先运行以下命令，其他发行版请安装提供该库的软件包。
+
+```bash
+sudo apt install libxcb-cursor0
+```
+
+如果已经安装 SnapForge，启动时提示 `Could not load the Qt platform plugin "xcb"` 且缺少上述库，补装后直接运行 `snapforge --show` 即可。
+
+**推荐：用户级安装脚本（装到 `~/.local`，含启动器、桌面菜单项与图标）**
 
 ```bash
 git clone https://github.com/ChocoLZS/snapforge.git
@@ -272,7 +280,7 @@ snapforge settings --set capture.overlay_monitor=HDMI-1-0   # 设为默认
 
 - **ctypes 直调 libX11**（而非 python-xlib / mss）：抓屏是热点路径，2560×1440 约 32 ms，比走 Python 层封装快数倍，且零额外依赖。
 - **遮罩与编辑器共用自绘渲染器**：保证"遮罩里看到的"和"编辑器导出的"像素一致（所见即所得），并精确控制 HiDPI 变换与马赛克采样源。
-- **零 sudo**：面向桌面用户，所有能力走 ctypes + 可选 pip 依赖；缺依赖时功能优雅降级并给出可操作提示，而不是崩掉。
+- **用户级安装**：脚本无需 sudo。安装缺失的系统运行库可能需要管理员权限。
 - **统一原生像素坐标系**：规避 Qt 在 X11 上"位置为原生像素、尺寸为逻辑像素"的混合坐标系，多屏 + HiDPI 错位问题在架构上一次解决。
 - **主界面用 QML 而非 Electron / Flutter**：截图遮罩必须用 override-redirect 窗口绕过窗口管理器并逐像素透明 —— Flutter 无公开窗口 API（[#66751](https://github.com/flutter/flutter/issues/66751) 挂了 5 年），Electron 的 overlay 库自认在 Linux 上做不到（[electron-overlay-window#48](https://github.com/SnosMe/electron-overlay-window/issues/48)）；QML 与 Python 核心同进程、零打包增量，一套技术栈一种观感。
 - **性能与可访问性**：设计令牌构建期确定性生成，运行期零文件 IO；83 对前景/背景的 WCAG 对比度在测试里自算达标，标注色板通过色盲模拟验证；遮罩局部重绘实测 7.43 ms → **2.52 ms（3.0×）**。
@@ -288,7 +296,7 @@ snapforge settings --set capture.overlay_monitor=HDMI-1-0   # 设为默认
 | 桌面 | **X11 会话**（KDE Plasma / GNOME / Xfce / Cinnamon / MATE / i3 等） |
 | Python | 3.10+（已在 3.13 上验证） |
 | 图形 | PySide6 ≥ 6.5（Qt 6） |
-| 必需库 | libX11 / libXtst / libXfixes（绝大多数桌面发行版自带） |
+| 必需库 | libX11 / libXtst / libXfixes / libxcb-cursor.so.0（Debian、Ubuntu 包名为 `libxcb-cursor0`） |
 | 可选 | ffmpeg（录屏）、numpy + opencv（长截图加速）、rapidocr 或 tesseract（取字） |
 
 **Wayland**：应用可以启动，但能力**大幅降级** —— 全局快捷键、窗口识别、模拟输入、滚动长截图不可用，且只能拍到 XWayland 应用。应用会在 `snapforge info` 与界面能力提示里如实汇报，不会假装支持。**追求完整体验请使用 X11 会话**（登录界面右下角可切换）。
@@ -431,6 +439,9 @@ packaging/                # 安装脚本、deb/AppImage 构建、桌面项、图
 **SnapForge** is a free and open-source screenshot suite for Linux (X11), bringing
 screenshot, annotation, pin-to-screen, screen recording, OCR and scrolling capture
 into one tool — the combination that no Linux screenshot utility currently offers.
+
+Qt on X11 requires `libxcb-cursor.so.0`. If missing on Debian or Ubuntu, run
+`sudo apt install libxcb-cursor0` before installing SnapForge.
 
 ```bash
 bash packaging/install.sh          # user-level install, no sudo required
