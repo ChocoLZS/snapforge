@@ -108,6 +108,12 @@ fi
 "$PYTHON_BIN" -c "import PySide6" 2>/dev/null \
     || die "$PYTHON_BIN 缺少 PySide6。若这是系统 Python，请改用 uv venv（重跑本脚本即可）"
 green "  使用解释器：$PYTHON_BIN"
+
+# 导入 PySide6 不会加载 Qt 的 xcb 插件，单独检查 X11 运行库。
+if ! "$PYTHON_BIN" -c 'import ctypes; ctypes.CDLL("libxcb-cursor.so.0")'; then
+    die "Qt 的 X11 插件无法加载 libxcb-cursor.so.0。Debian/Ubuntu 请执行 sudo apt install libxcb-cursor0，其他发行版请安装提供该库的软件包，然后重新运行安装脚本。"
+fi
+
 "$PYTHON_BIN" - <<'PY' || true
 import importlib.util as u
 optional = {
