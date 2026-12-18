@@ -15,7 +15,7 @@ from typing import Any, Iterable
 
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import (QBrush, QColor, QFont, QFontMetricsF, QImage, QPainter,
-                           QPainterPath, QPen, QPolygonF)
+                           QPainterPath, QPainterPathStroker, QPen, QPolygonF)
 
 from .log import get_logger
 
@@ -29,7 +29,7 @@ __all__ = [
 
 KINDS = (
     "rect", "ellipse", "line", "arrow", "pen", "highlight", "text",
-    "number", "mosaic", "blur", "redact", "spotlight",
+    "number", "blur_brush", "mosaic", "blur", "frosted", "gel", "redact", "spotlight",
 )
 
 TOOL_LABELS = {
@@ -43,6 +43,9 @@ TOOL_LABELS = {
     "number": "序号",
     "mosaic": "马赛克",
     "blur": "模糊",
+    "blur_brush": "手绘模糊",
+    "frosted": "磨砂玻璃",
+    "gel": "透明凝胶",
     "redact": "色块遮挡",
     "spotlight": "聚光灯",
 }
@@ -153,7 +156,7 @@ STYLE_FIELDS: frozenset[str] = frozenset({
     "color", "width", "opacity", "fill", "fill_color", "fill_opacity",
     "font_size", "font_family", "bold", "italic", "text_outline",
     "text_background", "text_bg_color", "arrow_style", "block", "blur_radius",
-    "number_style", "corner_radius", "shadow",
+    "number_style", "corner_radius", "shadow", "brush_size",
 })
 
 
@@ -182,6 +185,7 @@ class Style:
     arrow_style: str = "solid"        # solid / hollow / double
     block: int = 12                   # 马赛克块大小
     blur_radius: int = 12
+    brush_size: int = 32
     number_style: str = "circle"      # circle / square / plain
     corner_radius: int = 0
     shadow: bool = False
@@ -253,12 +257,14 @@ class Shape:
             size = self.number_size()
             origin = self.points[0] if self.points else QPointF()
             return QRectF(origin.x() - size / 2, origin.y() - size / 2, size, size)
-        if self.kind in ("pen", "highlight"):
+        if self.kind in ("pen", "highlight", "blur_brush"):
             rect = rect_from_points(self.points)
             # 荧光笔用的是 5 倍线宽的粗笔触（见 ShapeRenderer._draw_highlight），
             # 外扩必须按**真实笔触**的一半来算，否则选中虚线框会切进笔迹、
             # 局部重绘的脏矩形会留下残影。
             half = self.style.width * 2.5 if self.kind == "highlight" else self.style.width / 2
+            if self.kind == "blur_brush":
+                half = self.style.brush_size / 2
             pad = max(2.0, half)
             return rect.adjusted(-pad, -pad, pad, pad)
         if len(self.points) >= 2:
@@ -285,12 +291,12 @@ class Shape:
 
     # ---------------------------------------------------------------- #
     def hit_test(self, point: QPointF, tolerance: float = 6.0) -> bool:
-        tol = tolerance + self.style.width / 2
+        tol = tolerance + (self.style.brush_size if self.kind == "blur_brush" else self.style.width) / 2
         if self.kind == "text":
             return text_bounding_rect(self).adjusted(-tol, -tol, tol, tol).contains(point)
         if self.kind == "number":
             return self.bbox().adjusted(-tol, -tol, tol, tol).contains(point)
-        if self.kind in ("pen", "highlight"):
+        if self.kind in ("pen", "highlight", "blur_brush"):
             if self.style.fill and self.kind == "pen":
                 if QPolygonF(self.points).containsPoint(point, Qt.FillRule.WindingFill):
                     return True
@@ -303,7 +309,7 @@ class Shape:
             if self.kind in ("line", "arrow"):
                 return point_segment_distance(point, start, end) <= tol
             rect = normalize_rect(start, end)
-            if self.style.fill or self.kind in ("mosaic", "blur", "redact", "spotlight"):
+            if self.style.fill or self.kind in ("mosaic", "blur", "frosted", "gel", "redact", "spotlight"):
                 return rect.adjusted(-tol, -tol, tol, tol).contains(point)
             inner = rect.adjusted(tol, tol, -tol, -tol)
             outer = rect.adjusted(-tol, -tol, tol, tol)
@@ -312,7 +318,7 @@ class Shape:
 
     def handles(self, scale: float = 1.0) -> list[QPointF]:
         """选择手柄（图像坐标）。"""
-        if self.kind in ("pen", "highlight", "line", "arrow"):
+        if self.kind in ("pen", "highlight", "blur_brush", "line", "arrow"):
             return [QPointF(p) for p in self.points]
         if self.kind in ("text", "number"):
             return []
@@ -329,7 +335,7 @@ class Shape:
 
     def move_handle(self, index: int, point: QPointF) -> None:
         """拖动某个手柄（矩形类形状约束为对角缩放）。"""
-        if self.kind in ("pen", "highlight", "line", "arrow"):
+        if self.kind in ("pen", "highlight", "blur_brush", "line", "arrow"):
             if 0 <= index < len(self.points):
                 self.points[index] = QPointF(point)
             return
@@ -604,6 +610,44 @@ class ShapeRenderer:
         if rect.isEmpty():
             return
         painter.drawImage(rect.topLeft(), blur_region(self.source, rect, shape.style.blur_radius))
+
+    def _draw_blur_brush(self, painter: QPainter, shape: Shape) -> None:
+        if self.source is None or not shape.points:
+            return
+        rect = shape.bbox().toAlignedRect().intersected(self.source.rect())
+        if rect.isEmpty():
+            return
+        path = QPainterPath(shape.points[0])
+        for point in shape.points[1:]:
+            path.lineTo(point)
+        width = shape.style.brush_size
+        if path.isEmpty():
+            path.addEllipse(shape.points[0], width / 2, width / 2)
+        else:
+            stroke = QPainterPathStroker()
+            stroke.setWidth(width)
+            stroke.setCapStyle(Qt.PenCapStyle.RoundCap)
+            stroke.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            path = stroke.createStroke(path)
+        painter.setClipPath(path, Qt.ClipOperation.IntersectClip)
+        painter.drawImage(rect.topLeft(), blur_region(self.source, rect, shape.style.blur_radius))
+
+    def _draw_glass(self, painter: QPainter, shape: Shape) -> None:
+        if self.source is None or len(shape.points) < 2:
+            return
+        rect = self._pixel_rect(shape)
+        if rect.isEmpty():
+            return
+        from .glass import draw_gel, frosted
+
+        strength = shape.style.blur_radius
+        blurred = blur_region(self.source, rect, strength)
+        if shape.kind == "frosted":
+            painter.drawImage(rect.topLeft(), frosted(blurred))
+        else:
+            draw_gel(painter, QRectF(rect), blurred, strength)
+
+    _draw_frosted = _draw_gel = _draw_glass
 
     def _draw_redact(self, painter: QPainter, shape: Shape) -> None:
         if len(shape.points) < 2:

@@ -843,7 +843,7 @@ class AnnotationCanvas(QWidget):
         shape = self.active_shape
         if shape is None:
             return
-        if shape.kind in ("pen", "highlight"):
+        if shape.kind in ("pen", "highlight", "blur_brush"):
             if not shape.points or (shape.points[-1] - point).manhattanLength() > 1.2:
                 shape.points.append(QPointF(point))
             return
@@ -883,7 +883,7 @@ class AnnotationCanvas(QWidget):
         shape.points = [rect.topLeft(), rect.bottomRight()]
 
     def _valid(self, shape: Shape) -> bool:
-        if shape.kind in ("pen", "highlight"):
+        if shape.kind in ("pen", "highlight", "blur_brush"):
             # 只看点数是不够的：``_new_shape`` 一开始就塞了两个**相同**的点，
             # 点一下不拖也会"有效"，于是提交一个看不见的退化形状。
             # 必须看实际外扩范围。

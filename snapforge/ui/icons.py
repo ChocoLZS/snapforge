@@ -46,6 +46,11 @@ _ICONS: dict[str, str] = {
     "number": '<circle cx="12" cy="12" r="9"/><path d="M10.4 9.4 12.5 8v8"/>',
     "mosaic": '<rect x="3.5" y="3.5" width="17" height="17" rx="2"/>'
               '<path d="M3.5 9.2h17M3.5 14.8h17M9.2 3.5v17M14.8 3.5v17" opacity=".8"/>',
+    "blur-brush": '<path d="M9 14 19 3a1.4 1.4 0 0 1 2 2L11 17M3 21c4-2 0-6 5-7a3 3 0 0 1 3 4c-1 3-5 3-8 3Z"/>',
+    "frosted": '<path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 3 3-3M9 20l3-3 3 3M4 10l3-1-1-3M18 18l-1-3 3-1M4 14l3 1-1 3M18 6l-1 3 3 1"/>',
+    "gel": '<rect x="2" y="5" width="20" height="14" rx="7"/><path d="M6 11q1-3 5-3m3 8q3 0 4-2"/>',
+    "redact": '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M5 10h14M5 12h14M5 14h14"/>',
+    "spotlight": '<circle cx="12" cy="12" r="6"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2"/>',
     "blur": '<path d="M12 3.2s6 6.4 6 10.3a6 6 0 0 1-12 0C6 9.6 12 3.2 12 3.2z"/>',
     "eraser": '<path d="M8.5 20.5H20M4.3 15.7l5-5a2 2 0 0 1 2.8 0l4.3 4.3a2 2 0 0 1 0 2.8l-3 3'
               'a2 2 0 0 1-1.4.6H8.6l-4.3-4.3a2 2 0 0 1 0-2.4z"/>',

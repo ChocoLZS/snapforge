@@ -56,7 +56,7 @@ _MAGNIFIER_CELLS = (17, 11)   # 放大镜显示的源像素格数（奇数，便
 #: 与「按住拖」是等价的手感。画笔/荧光笔是连续笔迹、序号/文字是单击落点，
 #: 都不参与（拖拽才是它们的唯一手势）。
 _ANCHOR_TOOLS = frozenset({
-    "rect", "ellipse", "line", "arrow", "redact", "mosaic", "blur", "spotlight",
+    "rect", "ellipse", "line", "arrow", "redact", "mosaic", "blur", "frosted", "gel", "spotlight",
 })
 
 #: 判定「形状是否太退化、不该提交」的最小尺寸（图像像素）。
@@ -1560,9 +1560,10 @@ class CaptureOverlay(QWidget):
         if tool == "redact":
             # 用户手册承诺「一块**不透明**色」，而 Style 默认 fill_opacity=45%
             # 会让底下的内容依然可读 —— 「色块遮挡」就白给了。
-            style.fill_opacity = 100
+            style.fill_opacity = round(style.opacity * 100 / 255)
+            style.fill_color = style.color
         shape = Shape(kind=tool, style=style)
-        if tool in ("pen", "highlight", "text", "number"):
+        if tool in ("pen", "highlight", "blur_brush", "text", "number"):
             # 自由笔迹只放**一个**起点，之后持续追加；文字/序号是单击落点。
             # 曾经统一放两个相同的点，导致：画笔多出一个重叠手柄、
             # 「点一下」就成为一个零长度的「合法」形状（看不见却进列表）。
@@ -1586,7 +1587,7 @@ class CaptureOverlay(QWidget):
         shape = self.active_shape
         if shape is None:
             return
-        if shape.kind in ("pen", "highlight"):
+        if shape.kind in ("pen", "highlight", "blur_brush"):
             if not shape.points or (shape.points[-1] - point).manhattanLength() > 1.2:
                 shape.points.append(QPointF(point))
             return
@@ -1638,7 +1639,7 @@ class CaptureOverlay(QWidget):
     def _shape_is_valid(self, shape: Shape) -> bool:
         if shape.kind in ("text", "number"):
             return True
-        if shape.kind in ("pen", "highlight"):
+        if shape.kind in ("pen", "highlight", "blur_brush"):
             # 自由笔迹至少要有两个点，并且真的走出了一段距离；
             # 否则「点一下」会往标注列表里塞一个看不见的零长度形状。
             if len(shape.points) < 2:
@@ -2008,7 +2009,7 @@ class CaptureOverlay(QWidget):
     _STYLE_CASTS = {
         "color": str, "fill_color": str,
         "width": int, "opacity": int, "font_size": int,
-        "fill_opacity": int, "block": int, "blur_radius": int, "corner_radius": int,
+        "fill_opacity": int, "block": int, "brush_size": int, "blur_radius": int, "corner_radius": int,
         "fill": bool, "bold": bool, "italic": bool, "shadow": bool,
         "text_outline": bool, "text_background": bool,
         "arrow_style": str, "number_style": str, "font_family": str,
@@ -2045,6 +2046,8 @@ class CaptureOverlay(QWidget):
             setattr(self.selected_shape.style, key, typed)
             if key == "color":
                 self.selected_shape.style.fill_color = typed
+            if key == "opacity" and self.selected_shape.kind == "redact":
+                self.selected_shape.style.fill_opacity = round(typed * 100 / 255)
 
         if self.toolbar is not None:
             self.toolbar.update_style_display(self.style)
