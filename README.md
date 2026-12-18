@@ -231,6 +231,8 @@ snapforge --tray                              # 托盘常驻，不弹主窗口
 
 ## 托盘与常驻
 
+默认启动图形界面时，进程会脱离终端。若启动失败，可加 `--foreground` 查看报错。截图、录屏等子命令仍同步执行。使用 `pip install -e .` 调试时，先用 `snapforge quit` 退出已有实例，再重新启动以加载修改。
+
 SnapForge 是**托盘常驻型**工具：关掉所有窗口仍在后台待命，快捷键随时可用。托盘走现代 **StatusNotifierItem (D-Bus)** 协议，KDE Plasma、GNOME（需 AppIndicator 扩展）、Xfce、Cinnamon、MATE 均支持。
 
 | 操作 | 效果 |
@@ -240,6 +242,9 @@ SnapForge 是**托盘常驻型**工具：关掉所有窗口仍在后台待命，
 | 右键 | 完整菜单：截图 / 录屏 / 长截图 / 取字 / 贴图管理 / 设置 / 退出 |
 
 ```bash
+snapforge                                          # 后台打开截图库，就绪后释放终端
+snapforge --foreground --log DEBUG                 # 前台调试，日志输出到终端
+snapforge quit                                     # 退出常驻实例
 snapforge --tray                                   # 驻留托盘，不弹主窗口
 snapforge settings --set general.autostart=true    # 开机自动驻留（写 XDG autostart）
 ```

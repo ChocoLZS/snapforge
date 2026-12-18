@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import socket
 import sys
 from pathlib import Path
 
@@ -34,10 +36,11 @@ def build_parser() -> argparse.ArgumentParser:
         prog="snapforge",
         description=f"{__app_name_zh__} {__app_name__} v{__version__} —— {__tagline__}",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="无子命令时启动图形界面（托盘常驻）。",
+        epilog="无子命令时在后台启动图形界面，初始化后释放终端。",
     )
     parser.add_argument("-V", "--version", action="version",
                         version=f"{__app_name__} {__version__}")
+    parser.add_argument("--foreground", action="store_true", help="前台运行图形界面，保留终端日志")
     parser.add_argument("--tray", action="store_true", help="启动后仅驻留托盘，不显示主窗口")
     parser.add_argument("--show", action="store_true", help="启动时显示截图库主窗口")
     parser.add_argument("--install-desktop", action="store_true",
@@ -154,7 +157,6 @@ def _print(payload: dict, as_json: bool, human: str = "") -> None:
 
 def _require_qt(argv: list[str]):
     """按需创建 QApplication（无 DISPLAY 时给出清晰提示）。"""
-    import os
 
     from PySide6.QtWidgets import QApplication
 
@@ -737,7 +739,6 @@ def _cmd_info(args: argparse.Namespace) -> int:
 # --------------------------------------------------------------------------- #
 def _manage_desktop_entry(args: argparse.Namespace) -> int:
     # 生成图标需要 QGuiApplication；本命令只是渲染 PNG，用 offscreen 即可，不依赖桌面
-    import os
 
     from PySide6.QtGui import QGuiApplication
 
@@ -792,7 +793,42 @@ def run(args: argparse.Namespace) -> int:
     handler = handlers.get(args.command or "")
     if handler is not None:
         return handler(args)
-    return _start_gui(args)
+    if args.foreground:
+        return _start_gui(args)
+    return _launch_background(args)
+
+
+def _launch_background(args: argparse.Namespace) -> int:
+    """在独立会话启动 GUI，等事件循环就绪或已有实例响应后再返回。"""
+    import subprocess
+
+    cmd = [sys.executable, "-m", "snapforge", "--foreground"]
+    for option in ("tray", "show", "settings"):
+        if getattr(args, option):
+            cmd.append("--" + option)
+    if args.log:
+        cmd.extend(["--log", args.log])
+
+    parent, child = socket.socketpair()
+    with parent, child:
+        fd = child.fileno()
+        proc = subprocess.Popen(
+            cmd, start_new_session=True, pass_fds=(fd,),
+            env={**os.environ, "SNAPFORGE_READY_FD": str(fd)},
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        child.close()
+        parent.settimeout(15)
+        try:
+            if parent.recv(1) == b"1":
+                return 0
+        except TimeoutError:
+            proc.kill()
+            proc.wait()
+            print("SnapForge 启动超时，请用 --foreground 查看日志。", file=sys.stderr)
+            return 1
+        print("SnapForge 启动失败，请用 --foreground 查看日志。", file=sys.stderr)
+        return 1
 
 
 def _cmd_quit(args: argparse.Namespace) -> int:
@@ -818,6 +854,17 @@ def _start_gui(args: argparse.Namespace) -> int:
     from .app import create_app
     from .core.config import Settings
 
+    ready_fd = os.environ.pop("SNAPFORGE_READY_FD", None)
+    ready = socket.socket(fileno=int(ready_fd)) if ready_fd is not None else None
+
+    def notify_ready() -> None:
+        if ready is not None:
+            with ready:
+                try:
+                    ready.sendall(b"1")
+                except BrokenPipeError:
+                    pass  # 用户在初始化期间关闭了终端
+
     application = _require_qt(sys.argv)
     if application is None:
         return 3
@@ -825,9 +872,11 @@ def _start_gui(args: argparse.Namespace) -> int:
         from .core.ipc import send_to_running_instance
 
         existing = send_to_running_instance(
-            {"command": "activate", "show": not getattr(args, "tray", False), "wait": True},
+            {"command": "open_settings" if args.settings else "activate",
+             "show": args.show or not args.tray, "wait": True},
             timeout_ms=3000)
         if existing is not None:
+            notify_ready()
             print("SnapForge 已在运行，已唤起现有实例。")
             return 0
     application, app = create_app(sys.argv)
@@ -844,6 +893,10 @@ def _start_gui(args: argparse.Namespace) -> int:
         app.settings.general.first_run_done = True
         app.settings.save_to_disk()
         app._toast(f"{__app_name_zh__} 已就绪：按 Ctrl+Alt+A 开始截图")  # noqa: SLF001
+    if ready is not None:
+        from PySide6.QtCore import QTimer
+
+        QTimer.singleShot(0, notify_ready)
     return application.exec()
 
 
