@@ -635,6 +635,7 @@ class CaptureOverlay(QWidget):
     def start(self, mode: str = CaptureMode.REGION, *, delay: int = 0) -> None:
         """冻结屏幕并显示遮罩。``delay`` 为倒计时秒数（0 = 立即）。"""
         self._mode = mode
+        self._finished = False
         if delay > 0:
             self._run_countdown(delay)
             return
@@ -883,6 +884,9 @@ class CaptureOverlay(QWidget):
         self._finished = True
         self._teardown()
         self.finished.emit(capture, action)
+        # 延时重拍会复用当前控制器；其余会话在事件回调结束后销毁。
+        if action != "restart-delay":
+            self.deleteLater()
 
     def _teardown(self) -> None:
         self._started = False
@@ -897,6 +901,10 @@ class CaptureOverlay(QWidget):
             self.toolbar.hide()
             self.toolbar.deleteLater()
             self.toolbar = None
+        # 渲染器和毛玻璃预览也持有大图，不能等 Python 回收信号引用环。
+        self.renderer.source = None
+        self._blur_cache = None
+        self._blur_cache_key = None
         self.frozen = QImage()
         self.hide()
 

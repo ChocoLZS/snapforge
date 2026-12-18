@@ -77,6 +77,11 @@ class SnapForgeApp(QObject):
         self.pin_manager = PinManager(self.settings, self.theme, history=self.history,
                                       controller=self)
         self.overlay: CaptureOverlay | None = None
+        # 连拍时复用堆空间；空闲后再归还 Qt 大图和窗口缓冲区释放的页。
+        self._capture_idle = QTimer(self)
+        self._capture_idle.setSingleShot(True)
+        self._capture_idle.setInterval(800)
+        self._capture_idle.timeout.connect(self._trim_capture_memory)
         self.editor_windows: list[EditorWindow] = []
         self.gif_editors: list = []
         self.ocr_windows: list[OcrResultWindow] = []
@@ -407,6 +412,7 @@ class SnapForgeApp(QObject):
 
     def _start_overlay(self, mode: str, delay: int) -> None:
         screens = getattr(self, "_pending_screens", None)
+        self._capture_idle.stop()
         overlay = CaptureOverlay(self.capture_manager, self.settings, self.theme,
                                  screens=screens,
                                  default_action=self._pending_action)
@@ -498,8 +504,19 @@ class SnapForgeApp(QObject):
         self.pin_manager.create(image)
 
     # ------------------------------------------------------------------ #
+    def _trim_capture_memory(self) -> None:
+        import ctypes
+
+        # glibc 可能长期保留已释放的多屏缓冲区。其他 libc 没有此接口时跳过。
+        trim = getattr(ctypes.CDLL(None), "malloc_trim", None)
+        if trim is not None:
+            trim(ctypes.c_size_t(0))
+
     def _on_capture_finished(self, capture: Capture | None, action: str) -> None:
+        if action == "restart-delay":
+            return  # 倒计时结束后仍由同一个遮罩控制器继续截图
         self.overlay = None
+        self._capture_idle.start()
         if self._ipc_pending is not None:
             self._respond_capture(capture, action)
             return
