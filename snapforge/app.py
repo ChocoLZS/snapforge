@@ -85,6 +85,7 @@ class SnapForgeApp(QObject):
         self._backfill_record_history()
         self.scroll_controller = None
         self.tray: QSystemTrayIcon | None = None
+        self._quitting = False
         self._hotkeys = None
         self._pending_action = "copy"
 
@@ -275,7 +276,7 @@ class SnapForgeApp(QObject):
 
     def notify_resident(self) -> None:
         """关闭最后一个窗口时提示“仍在托盘常驻”（每次运行只提示一次）。"""
-        if self.tray is None or getattr(self, "_tray_notice_shown", True):
+        if self._quitting or self.tray is None or getattr(self, "_tray_notice_shown", True):
             return
         self._tray_notice_shown = True
         self.tray.showMessage(
@@ -966,25 +967,31 @@ class SnapForgeApp(QObject):
             log.debug("历史清理失败：%s", exc)
 
     def quit(self) -> None:
+        if self._quitting:
+            return
+        # 关闭截图库也会触发 notify_resident，必须先标记整应用退出。
+        self._quitting = True
         log.info("SnapForge 退出")
-        if self._hotkeys is not None:
+
+        def cleanup(action) -> None:
             try:
-                self._hotkeys.stop()
-            except Exception:  # noqa: BLE001
-                pass
-        self.pin_manager.save_state()
-        for window in list(self.editor_windows):
-            window.close()
-        for window in list(self.gif_editors):
-            window.close()
-        if self.library is not None:
-            self.library.close()
-        self.settings.save_to_disk()
-        self.history.close()
-        if getattr(self, "_ipc", None) is not None:
-            self._ipc.stop()
+                action()
+            except Exception:  # 单个清理步骤失败不能让后台进程一直驻留
+                log.exception("退出清理失败：%s", action)
+
         if self.tray is not None:
-            self.tray.hide()
+            cleanup(self.tray.hide)
+        if self._hotkeys is not None:
+            cleanup(self._hotkeys.stop)
+        cleanup(self.pin_manager.save_state)
+        for window in [*self.editor_windows, *self.gif_editors]:
+            cleanup(window.close)
+        if self.library is not None:
+            cleanup(self.library.close)
+        cleanup(self.settings.save_to_disk)
+        cleanup(self.history.close)
+        if self._ipc is not None:
+            cleanup(self._ipc.stop)
         self.application.quit()
 
 

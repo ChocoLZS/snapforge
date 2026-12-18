@@ -91,3 +91,62 @@ sys.exit(cli.main(["--foreground", "--tray"]))
         assert result.returncode == 0, result.stderr
         assert "SnapForge 退出" in result.stderr
         assert "KeyboardInterrupt" not in result.stderr
+
+
+def test_background_tray_quit_does_not_announce_residency(tmp_path):
+    """后台子进程已发出就绪通知后，从托盘退出应结束进程且不提示常驻。"""
+    import socket
+
+    script = """
+from unittest.mock import Mock
+from PySide6.QtCore import QTimer
+from snapforge import app, cli
+
+original = app.create_app
+tray = Mock()
+
+def create(argv):
+    qt, controller = original(argv)
+    qt.setQuitOnLastWindowClosed(False)
+    controller.settings.general.first_run_done = True
+    controller.tray = tray
+    controller._tray_notice_shown = False
+    menu = controller._build_tray_menu()
+    def exit_from_menu():
+        next(a for a in menu.actions() if a.text() == "退出").trigger()
+    QTimer.singleShot(100, exit_from_menu)
+    QTimer.singleShot(3000, lambda: qt.exit(99))
+    return qt, controller
+
+app.create_app = create
+status = cli.main(["--foreground"])
+tray.hide.assert_called_once()
+tray.showMessage.assert_not_called()
+raise SystemExit(status)
+"""
+    parent, child = socket.socketpair()
+    with parent, child:
+        result = subprocess.run(
+            [sys.executable, "-c", script], capture_output=True, text=True, timeout=10,
+            start_new_session=True, pass_fds=(child.fileno(),),
+            env={**os.environ, "QT_QPA_PLATFORM": "offscreen", "DISPLAY": ":9999",
+                 "SNAPFORGE_READY_FD": str(child.fileno()), "SNAPFORGE_HOME": str(tmp_path),
+                 "TMPDIR": str(tmp_path)},
+        )
+        child.close()
+        assert result.returncode == 0, result.stderr
+        assert parent.recv(1) == b"1"
+
+
+def test_quit_continues_after_save_error_and_ignores_reentry(qapp):
+    from unittest.mock import Mock
+    from snapforge.app import SnapForgeApp
+
+    app = Mock(_quitting=False, editor_windows=[], gif_editors=[])
+    app.library.close.side_effect = lambda: SnapForgeApp.quit(app)
+    app.settings.save_to_disk.side_effect = OSError("disk full")
+    SnapForgeApp.quit(app)
+    app.tray.hide.assert_called_once()
+    app.history.close.assert_called_once()
+    app._ipc.stop.assert_called_once()
+    app.application.quit.assert_called_once()
