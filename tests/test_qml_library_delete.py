@@ -294,3 +294,19 @@ def test_detail_panel_delete_action(window, qapp):  # noqa: ARG001
     qapp.processEvents()
 
     assert store.get(record_id) is None, "确认删除后记录仍在库中"
+
+
+def test_detail_preview_releases_source_when_hidden(window, qapp):
+    root = window.root
+    item = _wait_cards(root)[0].property("item").toVariant()
+    root.setProperty("selectedId", item["id"])
+    qapp.processEvents()
+    preview = root.findChild(QQuickItem, "detailPreview")
+    expected = item["thumb"] if root.devicePixelRatio() <= 1 else item["full"]
+    assert preview.property("source") == QUrl(expected)
+    window.hide()
+    qapp.processEvents()
+    assert preview.property("source").isEmpty()
+    window.show()
+    qapp.processEvents()
+    assert preview.property("source") == QUrl(expected)
