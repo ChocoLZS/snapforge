@@ -2,6 +2,8 @@
 
 # SnapForge · 闪构
 
+本仓库基于 [kill-life 在 Gitee 上发布的 SnapForge](https://gitee.com/kill-life/snapforge/) 继续开发，沿用 [GPL-3.0-or-later](LICENSE) 许可证。
+
 <img src="docs/images/00-logo-256.png" alt="SnapForge 应用图标" width="96">
 
 **免费开源的 Linux 截图 · 标注 · 贴图 · 录屏 · 取字一体化工具**
@@ -113,7 +115,7 @@ SnapForge 不是又一个截图工具，而是把上述工具各自的优点**�
 **推荐：用户级安装脚本（零 sudo，装到 `~/.local`，含启动器、桌面菜单项与图标）**
 
 ```bash
-git clone https://github.com/snapforge/snapforge.git
+git clone https://github.com/ChocoLZS/snapforge.git
 cd snapforge
 bash packaging/install.sh
 ```
@@ -357,7 +359,7 @@ SnapForge 复制时同时写入图片、文本路径与文件 URI 三种格式�
 ## 开发
 
 ```bash
-git clone https://github.com/snapforge/snapforge.git
+git clone https://github.com/ChocoLZS/snapforge.git
 cd snapforge
 python3 -m pip install --user -e ".[dev,fast,ocr]"
 
