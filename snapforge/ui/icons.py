@@ -219,6 +219,13 @@ _ICONS: dict[str, str] = {
             'M17 10.5h3.5M17 13.5h3.5"/>',
 }
 
+# 同一套实心星标用于 QML 和 QWidget，深色轮廓保证浅色背景下也清晰。
+for _name, _fill in (("star-white", "#FFFFFF"), ("star-yellow", "#FFD60A")):
+    _ICONS[_name] = (
+        f'<g fill="{_fill}" stroke="#423610" stroke-opacity="0.65" stroke-width="1.2">'
+        + _ICONS["star"] + "</g>"
+    )
+
 LOGO_SVG = """本项目的应用图标（同时也是托盘 / 任务栏 / .desktop 的图标）。
 
 设计含义：圆角方块 + 四角取景框（截图）+ 中央四角火花（"闪"）+ 琥珀色斜划笔触

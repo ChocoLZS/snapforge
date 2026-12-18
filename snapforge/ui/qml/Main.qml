@@ -425,7 +425,11 @@ Window {
                         }
 
                         IconButton {
-                            api: win.api; iconName: "star"; tip: "只看收藏"
+                            objectName: "favoritesFilter"
+                            api: win.api
+                            iconName: checked ? "star-yellow" : "star-white"
+                            iconSize: 22
+                            tip: checked ? "显示全部" : "只看收藏"
                             checkable: true; checked: win.favoritesOnly
                             onClicked: {
                                 win.favoritesOnly = !win.favoritesOnly
