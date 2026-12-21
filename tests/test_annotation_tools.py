@@ -1329,3 +1329,26 @@ def test_editor_mask_menu_and_sliders(settings, theme):
         assert window.canvas.style.block == 16
     finally:
         window.close()
+
+
+@pytest.mark.parametrize("selected", [False, True])
+def test_cursor_jump_repaints_old_and_new_regions(overlay, monkeypatch, selected):
+    """从左上跳到右下时，放大镜翻边，十字线只在框选前贯穿屏幕。"""
+    from PySide6.QtCore import QPoint
+    from snapforge.ui.overlay.capture_overlay import OverlayWindow
+
+    if not selected:
+        overlay.selection = None
+    window = OverlayWindow(overlay, overlay.monitors[0])
+    overlay.windows = [window]
+    updates = []
+    monkeypatch.setattr(window, "update", updates.append)
+    overlay.cursor_image_pos = (40, 40)
+    overlay.on_move(QPointF(_W - 40, _H - 40))
+    dirty, = updates
+    for x, y in [(40, 40), (_W - 40, _H - 40)]:
+        assert dirty.contains(window._magnifier_rect(x, y).center().toPoint())
+        assert dirty.contains(QPoint(x, _H // 2)) == (not selected)
+        assert dirty.contains(QPoint(_W // 2, y)) == (not selected)
+    assert not dirty.contains(QPoint(_W // 2, _H // 2))
+    window.close()
