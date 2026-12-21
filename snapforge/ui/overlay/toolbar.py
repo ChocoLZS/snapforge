@@ -51,9 +51,19 @@ from ..widgets.tooltip import ToolTipController
 
 log = get_logger(__name__)
 
-__all__ = ["CaptureToolbar", "ToolButton", "ANNOTATION_TOOLS", "TOOL_GROUPS", "TOOL_PROPS"]
+__all__ = ["CaptureToolbar", "ToolButton", "ANNOTATION_TOOLS", "MASK_TOOLS", "TOOL_GROUPS", "TOOL_PROPS"]
 
-#: 工具清单（编辑器仍按这个顺序排扁平按钮）
+MASK_TOOLS = [
+    ("mosaic", "mosaic", "方块马赛克 (M)"),
+    ("blur", "blur", "模糊 (B)"),
+    ("blur_brush", "blur-brush", "手绘模糊"),
+    ("frosted", "frosted", "磨砂玻璃"),
+    ("gel", "gel", "透明凝胶"),
+    ("redact", "redact", "色块遮挡 (D)"),
+]
+_SPOTLIGHT = ("spotlight", "spotlight", "聚光灯 (S)")
+
+#: 编辑器和键盘快捷键使用的完整工具清单。
 ANNOTATION_TOOLS: list[tuple[str, str, str]] = [
     ("rect", "rect", "矩形 (R)"),
     ("ellipse", "ellipse", "椭圆 (E)"),
@@ -63,10 +73,8 @@ ANNOTATION_TOOLS: list[tuple[str, str, str]] = [
     ("highlight", "highlight", "荧光笔 (H)"),
     ("text", "text", "文字 (T)"),
     ("number", "number", "序号 (N)"),
-    ("mosaic", "mosaic", "马赛克 (M)"),
-    ("blur", "blur", "模糊 (B)"),
-    ("redact", "redact", "色块遮挡 (D)"),
-    ("spotlight", "spotlight", "聚光灯 (S)"),
+    *MASK_TOOLS,
+    _SPOTLIGHT,
 ]
 
 #: 主行上的工具组：(组名, 默认成员, [(工具名, 图标, 提示)])
@@ -79,12 +87,7 @@ TOOL_GROUPS: list[tuple[str, str, list[tuple[str, str, str]]]] = [
                     ("highlight", "highlight", "荧光笔 (H)")]),
     ("text", "text", [("text", "text", "文字 (T)")]),
     ("number", "number", [("number", "number", "序号 (N)")]),
-    # spotlight（聚光灯）此前**只有渲染器和快捷键 S，没有任何按钮** ——
-    # 功能实现了却无人能用到。它与遮盖类同族，一并收进这一组。
-    ("mask", "mosaic", [("mosaic", "mosaic", "马赛克 (M)"),
-                        ("blur", "blur", "模糊 (B)"),
-                        ("redact", "redact", "色块遮挡 (D)"),
-                        ("spotlight", "spotlight", "聚光灯 (S)")]),
+    ("mask", "mosaic", [*MASK_TOOLS, _SPOTLIGHT]),
 ]
 
 #: 每个工具需要哪些属性（顺序即显示顺序）。只列**真正用得上**的。
@@ -102,6 +105,9 @@ TOOL_PROPS: dict[str, list[str]] = {
     "number": ["color", "font_size", "number_style"],
     "mosaic": ["block"],
     "blur": ["blur_radius"],
+    "blur_brush": ["brush_size", "blur_radius"],
+    "frosted": ["blur_radius"],
+    "gel": ["blur_radius"],
     "redact": ["color", "opacity"],
     "spotlight": ["opacity", "corner_radius"],
 }
@@ -118,6 +124,9 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
     "number": "点击落一个自动递增的序号",
     "mosaic": "拖动打马赛克，块大小可调",
     "blur": "拖动模糊一片区域，强度可调",
+    "blur_brush": "按住鼠标沿路径涂抹，笔刷大小和模糊强度可调",
+    "frosted": "框选区域，添加磨砂颗粒和柔和模糊",
+    "gel": "框选区域，添加圆润高光和折射效果",
     "redact": "用纯色块盖住敏感内容，颜色可改",
     "spotlight": "拖动框出高亮区，其余部分压暗",
 }
@@ -140,6 +149,7 @@ PROP_HINTS: dict[str, str] = {
     "font_family": "文字字体（「默认」会按有无中日韩字形自动挑）",
     "number_style": "序号外框：圆 / 方 / 纯数字",
     "block": "马赛克方块大小（px）",
+    "brush_size": "手绘模糊笔刷直径（px）",
     "blur_radius": "模糊半径（px）",
     "enabled": "是否套用美化外框",
     "background": "外框背景：渐变 / 纯色 / 毛玻璃 / 透明",
@@ -161,7 +171,7 @@ PROP_LABELS: dict[str, str] = {
     "color": "颜色", "width": "粗细", "opacity": "不透明度", "fill": "填充",
     "arrow_style": "箭头", "font_size": "字号", "bold": "加粗", "italic": "斜体",
     "text_background": "文字底色", "number_style": "序号", "block": "马赛克块",
-    "blur_radius": "模糊", "fill_opacity": "填充浓度", "corner_radius": "圆角",
+    "brush_size": "笔刷", "blur_radius": "模糊", "fill_opacity": "填充浓度", "corner_radius": "圆角",
     "text_outline": "描边", "font_family": "字体", "text_bg_color": "底色",
     # 美化外框属性：缺了这几条时属性条会直接显示英文键名（padding / radius …）
     "enabled": "启用", "background": "背景", "gradient": "渐变",
@@ -714,6 +724,8 @@ class _PropertyBar(QWidget):
             return self._build_slider("font_size", 10, 72, "px")
         if key == "block":
             return self._build_slider("block", 3, 40, "px")
+        if key == "brush_size":
+            return self._build_slider("brush_size", 4, 160, "px")
         if key == "blur_radius":
             return self._build_slider("blur_radius", 2, 40, "px")
         if key == "fill":
@@ -952,7 +964,7 @@ class _PropertyBar(QWidget):
                 label = getattr(self, f"_slidervalue_{key}", None)
                 if label is not None:
                     suffix = {"opacity": "%", "font_size": "px",
-                              "block": "px", "blur_radius": "px"}.get(key, "")
+                              "block": "px", "brush_size": "px", "blur_radius": "px"}.get(key, "")
                     label.setText(f"{int(value)}{suffix}")
                 continue
             toggle = getattr(self, f"_toggle_{key}", None)
@@ -1360,6 +1372,8 @@ class CaptureToolbar(QWidget):
         self.tip_controller.hide()
         menu = self._new_popup_menu()
         for name, icon_name, tip in button.members:
+            if name == "spotlight":
+                menu.addSeparator()
             action = QAction(icons.icon(icon_name, self.theme.text, 16), tip, menu)
             action.setCheckable(True)
             action.setChecked(name == button.current)

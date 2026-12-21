@@ -77,6 +77,11 @@ class SnapForgeApp(QObject):
         self.pin_manager = PinManager(self.settings, self.theme, history=self.history,
                                       controller=self)
         self.overlay: CaptureOverlay | None = None
+        # 连拍时复用堆空间；空闲后再归还 Qt 大图和窗口缓冲区释放的页。
+        self._capture_idle = QTimer(self)
+        self._capture_idle.setSingleShot(True)
+        self._capture_idle.setInterval(800)
+        self._capture_idle.timeout.connect(self._trim_capture_memory)
         self.editor_windows: list[EditorWindow] = []
         self.gif_editors: list = []
         self.ocr_windows: list[OcrResultWindow] = []
@@ -85,6 +90,7 @@ class SnapForgeApp(QObject):
         self._backfill_record_history()
         self.scroll_controller = None
         self.tray: QSystemTrayIcon | None = None
+        self._quitting = False
         self._hotkeys = None
         self._pending_action = "copy"
 
@@ -193,7 +199,7 @@ class SnapForgeApp(QObject):
         if request.get("copy"):
             set_clipboard_image(capture.image, path=Path(saved) if saved else None)
         if request.get("pin"):
-            self.pin_manager.create(capture.image)
+            self.pin_manager.create_capture(capture)
         if request.get("edit"):
             self.open_editor(capture)
         self._ipc.respond({
@@ -275,7 +281,7 @@ class SnapForgeApp(QObject):
 
     def notify_resident(self) -> None:
         """关闭最后一个窗口时提示“仍在托盘常驻”（每次运行只提示一次）。"""
-        if self.tray is None or getattr(self, "_tray_notice_shown", True):
+        if self._quitting or self.tray is None or getattr(self, "_tray_notice_shown", True):
             return
         self._tray_notice_shown = True
         self.tray.showMessage(
@@ -406,6 +412,7 @@ class SnapForgeApp(QObject):
 
     def _start_overlay(self, mode: str, delay: int) -> None:
         screens = getattr(self, "_pending_screens", None)
+        self._capture_idle.stop()
         overlay = CaptureOverlay(self.capture_manager, self.settings, self.theme,
                                  screens=screens,
                                  default_action=self._pending_action)
@@ -497,8 +504,19 @@ class SnapForgeApp(QObject):
         self.pin_manager.create(image)
 
     # ------------------------------------------------------------------ #
+    def _trim_capture_memory(self) -> None:
+        import ctypes
+
+        # glibc 可能长期保留已释放的多屏缓冲区。其他 libc 没有此接口时跳过。
+        trim = getattr(ctypes.CDLL(None), "malloc_trim", None)
+        if trim is not None:
+            trim(ctypes.c_size_t(0))
+
     def _on_capture_finished(self, capture: Capture | None, action: str) -> None:
+        if action == "restart-delay":
+            return  # 倒计时结束后仍由同一个遮罩控制器继续截图
         self.overlay = None
+        self._capture_idle.start()
         if self._ipc_pending is not None:
             self._respond_capture(capture, action)
             return
@@ -525,7 +543,7 @@ class SnapForgeApp(QObject):
             self.open_editor(capture)
             return
         if action == "pin":
-            self.pin_manager.create(image)
+            self.pin_manager.create_capture(capture)
             self._record(capture, "pin")
             self._toast("已贴到屏幕")
             return
@@ -593,7 +611,7 @@ class SnapForgeApp(QObject):
         capture = source if isinstance(source, Capture) else Capture(image=source, kind=KIND_REGION)
         window = EditorWindow(capture, self.settings, self.theme, history=self.history,
                               source_label=capture.kind)
-        window.pin_requested.connect(self._pin_from_editor)
+        window.pin_requested.connect(lambda image: self._pin_from_editor(capture, image))
         window.ocr_requested.connect(lambda image: self.run_ocr(image, from_editor=window))
         window.closed.connect(lambda: self._forget_editor(window))
         self.editor_windows.append(window)
@@ -736,8 +754,8 @@ class SnapForgeApp(QObject):
         if window in self.editor_windows:
             self.editor_windows.remove(window)
 
-    def _pin_from_editor(self, image: QImage) -> None:
-        self.pin_manager.create(image)
+    def _pin_from_editor(self, capture: Capture, image: QImage) -> None:
+        self.pin_manager.create_capture(capture, image=image)
         self._toast("已贴到屏幕")
 
     def run_ocr(self, image: QImage, *, capture: Capture | None = None,
@@ -966,25 +984,31 @@ class SnapForgeApp(QObject):
             log.debug("历史清理失败：%s", exc)
 
     def quit(self) -> None:
+        if self._quitting:
+            return
+        # 关闭截图库也会触发 notify_resident，必须先标记整应用退出。
+        self._quitting = True
         log.info("SnapForge 退出")
-        if self._hotkeys is not None:
+
+        def cleanup(action) -> None:
             try:
-                self._hotkeys.stop()
-            except Exception:  # noqa: BLE001
-                pass
-        self.pin_manager.save_state()
-        for window in list(self.editor_windows):
-            window.close()
-        for window in list(self.gif_editors):
-            window.close()
-        if self.library is not None:
-            self.library.close()
-        self.settings.save_to_disk()
-        self.history.close()
-        if getattr(self, "_ipc", None) is not None:
-            self._ipc.stop()
+                action()
+            except Exception:  # 单个清理步骤失败不能让后台进程一直驻留
+                log.exception("退出清理失败：%s", action)
+
         if self.tray is not None:
-            self.tray.hide()
+            cleanup(self.tray.hide)
+        if self._hotkeys is not None:
+            cleanup(self._hotkeys.stop)
+        cleanup(self.pin_manager.save_state)
+        for window in [*self.editor_windows, *self.gif_editors]:
+            cleanup(window.close)
+        if self.library is not None:
+            cleanup(self.library.close)
+        cleanup(self.settings.save_to_disk)
+        cleanup(self.history.close)
+        if self._ipc is not None:
+            cleanup(self._ipc.stop)
         self.application.quit()
 
 

@@ -515,3 +515,21 @@ def test_decor_preview_paints_gradient_and_shadow(settings, theme, shell, frame_
     # 阴影：外框左侧 10px 处必须比纯白暗
     outside = canvas.pixelColor(margin - 10, margin + int(decor.height()) // 2)
     assert outside != QColor("#FFFFFF"), "外框四周应有可见阴影"
+
+
+@pytest.mark.parametrize("action", ["cancel", "pin", "copy"])
+def test_overlay_releases_large_images_before_finished(shell, action):
+    """即使 Python 仍持有会话，也应立即释放原图和预览缓存。"""
+    shell.renderer.source = shell.frozen
+    shell._blur_cache = shell.frozen.copy()
+    shell._blur_cache_key = (1, 2)
+    results = []
+    shell.finished.connect(lambda capture, kind: results.append(
+        (shell.frozen.isNull(), shell.renderer.source, shell._blur_cache, capture)))
+    if action == "cancel":
+        shell.cancel()
+    else:
+        shell._confirm(action)
+    assert results[0][:3] == (True, None, None)
+    if action != "cancel":
+        assert results[0][3].is_valid

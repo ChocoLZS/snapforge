@@ -88,6 +88,9 @@ class QmlWindow(QObject):
             return False
 
         self.root = engine.rootObjects()[0]
+        # 常驻托盘时保留界面状态，允许 Qt Quick 回收隐藏窗口的渲染资源。
+        self.root.setPersistentSceneGraph(False)
+        self.root.setPersistentGraphics(False)
         self.root.setProperty("api", self.bridge)
         engine.quit.connect(self._on_quit)
         self._present()

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QPoint, QPointF, QSize, Qt, Signal, QTimer
 from PySide6.QtGui import QAction, QGuiApplication, QImage, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton,
+from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel, QMenu, QMessageBox, QPushButton,
                                QScrollArea, QSizePolicy, QSplitter, QStackedWidget, QVBoxLayout,
                                QWidget)
 
@@ -25,7 +25,7 @@ from ...core.decorate import apply_frame, apply_watermark, frame_content_offset
 from ...core.exporter import ExportOptions, export_image, format_filter, save_image
 from ...core.log import get_logger
 from .. import icons
-from ..overlay.toolbar import ANNOTATION_TOOLS, ToolButton
+from ..overlay.toolbar import ANNOTATION_TOOLS, MASK_TOOLS, ToolButton
 from ..theme import Theme, with_alpha
 from ..widgets.controls import ColorButton, IconButton, SliderRow
 from ..widgets.frameless import FramelessWindow
@@ -131,7 +131,26 @@ class EditorWindow(FramelessWindow):
         select_button.setCheckable(True)
         select_button.setChecked(True)
 
+        self._mask_actions = {}
+        self._mask_tool = "mosaic"
         for name, icon_name, tip in ANNOTATION_TOOLS:
+            if name in self._mask_actions:
+                continue
+            if name == "mosaic":
+                button = ToolButton(icon_name, "马赛克", checkable=True)
+                button.setFixedWidth(44)
+                menu = QMenu(button)
+                for kind, icon, label in MASK_TOOLS:
+                    action = menu.addAction(icons.icon(icon, self.theme.text, 18), label)
+                    action.setCheckable(True)
+                    action.triggered.connect(lambda _=False, n=kind: self._select_tool(n))
+                    self._mask_actions[kind] = action
+                button.setMenu(menu)
+                button.setPopupMode(ToolButton.ToolButtonPopupMode.MenuButtonPopup)
+                button.clicked.connect(lambda: self._select_tool(self._mask_tool))
+                layout.addWidget(button)
+                self._tool_buttons[name] = button
+                continue
             button = ToolButton(icon_name, tip, checkable=True)
             button.clicked.connect(lambda _=False, n=name: self._select_tool(n))
             layout.addWidget(button)
@@ -196,13 +215,28 @@ class EditorWindow(FramelessWindow):
                                         self.settings.editor.palette else DEFAULT_PALETTE[0],
                                         self.theme, size=20, palette=self.settings.editor.palette)
         self.color_button.color_changed.connect(self._on_color_changed)
-        layout.addWidget(QLabel("颜色"))
+        self.color_label = QLabel("颜色")
+        layout.addWidget(self.color_label)
         layout.addWidget(self.color_button)
 
         self.width_row = SliderRow("粗细", self.theme, 1, 40, self.settings.editor.stroke_width, " px")
         self.width_row.setFixedWidth(200)
         self.width_row.value_changed.connect(self._on_width_changed)
         layout.addWidget(self.width_row)
+
+        self._mask_rows = {}
+        for key, title, low, high, value in (
+            ("block", "方块", 3, 40, self.settings.editor.mosaic_block),
+            ("brush_size", "笔刷", 4, 160, 32),
+            ("blur_radius", "模糊", 2, 40, self.settings.editor.blur_radius),
+        ):
+            row = SliderRow(title, self.theme, low, high, value, " px")
+            row.setFixedWidth(200)
+            row.value_changed.connect(lambda value, k=key: self._on_mask_changed(k, value))
+            layout.addWidget(row)
+            self._mask_rows[key] = row
+        self._mask_values = {}
+        self._mask_defaults = {key: row.value() for key, row in self._mask_rows.items()}
 
         self.font_row = SliderRow("字号", self.theme, 8, 96, self.settings.editor.font_size, " px")
         self.font_row.setFixedWidth(200)
@@ -425,17 +459,33 @@ class EditorWindow(FramelessWindow):
     def _select_tool(self, name: str) -> None:
         self.canvas.set_tool(name or None)
         for key, button in self._tool_buttons.items():
-            button.setChecked(key == name)
+            button.setChecked(key == ("mosaic" if name in self._mask_actions else name))
+        if name in self._mask_actions:
+            self._mask_tool = name
+            button = self._tool_buttons["mosaic"]
+            for kind, action in self._mask_actions.items():
+                action.setChecked(kind == name)
+            current = self._mask_actions[name]
+            button.setIcon(current.icon())
+            button.setToolTip(f"{current.text()} · 点击箭头切换马赛克类型")
+            for key, row in self._mask_rows.items():
+                row.set_value(self._mask_values.get((name, key), self._mask_defaults[key]))
+            if name == "redact":
+                self.opacity_row.set_value(100)
+            self.canvas.set_style(self._current_style())
         hints = {
             "": "拖动可移动标注；拖动控制点可缩放；Delete 删除",
             "hand": "按住左键拖动即可平移画布；滚轮缩放，Ctrl+0 适应窗口",
             "crop": "拖出裁剪范围，Enter 或双击确认，Esc 取消",
             "text": "点击输入文字，支持换行；Enter 确认，Esc 取消",
             "number": "点击放置递增序号",
-            "mosaic": "拖动涂抹需要打码的区域",
+            "mosaic": "框选区域，调整马赛克方块大小",
             "blur": "拖动模糊敏感区域",
-            "border": "拖动放置纯色遮挡块",
-            "magic": "拖动放置聚光灯",
+            "blur_brush": "按住鼠标，沿需要模糊的部分涂抹",
+            "frosted": "框选区域，添加颗粒和柔和模糊",
+            "gel": "框选区域，添加高光和折射效果",
+            "redact": "遮挡敏感内容请保持 100% 不透明度",
+            "spotlight": "拖动放置聚光灯",
             "highlight": "拖动标记重点（半透明）",
         }
         self.tool_hint.setText(hints.get(name, "按住 Shift 可画正方形 / 直线吸附 45°"))
@@ -453,8 +503,11 @@ class EditorWindow(FramelessWindow):
         "ellipse": ("width", "fill", "opacity"),
         "redact": ("opacity",),
         "highlight": ("width", "opacity"),
-        "mosaic": ("width",),
-        "blur": ("width",),
+        "mosaic": ("block",),
+        "blur": ("blur_radius",),
+        "blur_brush": ("brush_size", "blur_radius"),
+        "frosted": ("blur_radius",),
+        "gel": ("blur_radius",),
         "spotlight": ("opacity",),
         "arrow": ("width", "opacity"),
         "line": ("width", "opacity"),
@@ -463,6 +516,11 @@ class EditorWindow(FramelessWindow):
 
     def _update_style_visibility(self, name: str) -> None:
         rows = self._TOOL_STYLE_ROWS.get(name, ("width", "opacity"))
+        for key, row in self._mask_rows.items():
+            row.setVisible(key in rows)
+        color_visible = name not in self._mask_actions or name == "redact"
+        self.color_label.setVisible(color_visible)
+        self.color_button.setVisible(color_visible)
         self.font_row.setVisible("font" in rows)
         self.width_row.setVisible("width" in rows and name != "")
         self.fill_button.setVisible("fill" in rows)
@@ -472,15 +530,25 @@ class EditorWindow(FramelessWindow):
         style = Style(
             color=self.color_button.color(),
             width=self.width_row.value(),
+            **{key: row.value() for key, row in self._mask_rows.items()},
             font_size=self.font_row.value(),
             opacity=int(self.opacity_row.value() * 255 / 100),
         )
+        selected = self.canvas.selected
+        if (selected.kind if selected else self.canvas.tool) == "redact":
+            style.fill_color = style.color
+            style.fill_opacity = self.opacity_row.value()
         style.fill = self.fill_button.isChecked()
         return style
 
+    def _on_mask_changed(self, key: str, value: int) -> None:
+        shape = self.canvas.selected
+        kind = shape.kind if shape else self.canvas.tool
+        self._mask_values[kind, key] = value
+        base = shape.style if shape else self.canvas.style
+        self.canvas.set_style(base.copy(**{key: value}))
+
     def _on_color_changed(self, color: str) -> None:
-        if self.canvas.selected is not None:
-            self.canvas.apply_style_to_selected(color=color)
         self.canvas.set_style(self._current_style())
         self._sync_style_from_selection()
 
@@ -495,8 +563,6 @@ class EditorWindow(FramelessWindow):
         self.canvas.set_style(self._current_style())
 
     def _on_opacity_changed(self, value: int) -> None:
-        if self.canvas.selected is not None:
-            self.canvas.apply_style_to_selected(opacity=int(value * 255 / 100))
         self.canvas.set_style(self._current_style())
 
     def _on_fill_toggled(self) -> None:
@@ -512,10 +578,13 @@ class EditorWindow(FramelessWindow):
         shape = self.canvas.selected
         if shape is None:
             return
+        self._update_style_visibility(shape.kind)
+        for key, row in self._mask_rows.items():
+            row.set_value(getattr(shape.style, key))
         self.color_button.set_color(shape.style.color, emit=False)
         self.width_row.set_value(int(shape.style.width))
         self.font_row.set_value(int(shape.style.font_size))
-        self.opacity_row.set_value(int(shape.style.opacity * 100 / 255))
+        self.opacity_row.set_value(round(shape.style.opacity * 100 / 255))
         self.fill_button.setChecked(bool(shape.style.fill))
 
     def _on_shapes_changed(self) -> None:

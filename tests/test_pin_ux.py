@@ -249,3 +249,51 @@ def test_restore_state_does_not_mutate_global_defaults(tmp_path, qapp, settings,
         assert pin._scale == pytest.approx(0.5)
     finally:
         mgr.close_all()
+
+
+@pytest.mark.parametrize("left,ratio", [(0, 1.0), (1920, 1.5), (-1920, 2.0)])
+def test_pin_capture_stays_on_source_monitor(qapp, left, ratio):
+    from snapforge.core.capture import Capture
+    from snapforge.core.capture.backends import Monitor
+
+    monitor = Monitor(1, "source", left, 0, 1920, 1080, ratio, False,
+                      (left, 0, round(1920 / ratio), round(1080 / ratio)))
+    source = Capture(_image(300, 180), (left + 120, 90, 300, 180), monitor=monitor)
+    manager = PinManager(Settings(), DARK)
+    try:
+        window = manager.create_capture(source)
+        assert window.geometry() == QRect(left + round(120 / ratio), round(90 / ratio),
+                                          round(300 / ratio), round(180 / ratio))
+        assert source.image.devicePixelRatio() == 1
+    finally:
+        manager.close_all()
+
+
+def test_pin_frame_keeps_original_content_aligned(qapp):
+    from snapforge.core.capture import Capture
+    from snapforge.core.decorate import apply_frame, frame_content_offset
+
+    settings = Settings()
+    settings.frame.enabled = True
+    settings.frame.padding = 12
+    settings.frame.shadow = 6
+    source = Capture(apply_frame(_image(), settings.frame), (120, 90, 300, 200))
+    manager = PinManager(settings, DARK)
+    try:
+        window = manager.create_capture(source)
+        dx, dy = frame_content_offset(settings.frame)
+        assert (window.x() + dx, window.y() + dy) == (120, 90)
+    finally:
+        manager.close_all()
+
+
+def test_import_has_no_screen_anchor(qapp, monkeypatch):
+    from unittest.mock import Mock
+    from snapforge.core.capture import Capture, KIND_IMPORT
+
+    manager = PinManager(Settings(), DARK)
+    create = Mock()
+    monkeypatch.setattr(manager, "create", create)
+    source = Capture(_image(), (0, 0, 300, 200), kind=KIND_IMPORT)
+    manager.create_capture(source)
+    create.assert_called_once_with(source.image)

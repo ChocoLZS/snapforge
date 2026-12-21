@@ -294,3 +294,49 @@ def test_detail_panel_delete_action(window, qapp):  # noqa: ARG001
     qapp.processEvents()
 
     assert store.get(record_id) is None, "确认删除后记录仍在库中"
+
+
+def test_detail_preview_releases_source_when_hidden(window, qapp):
+    root = window.root
+    item = _wait_cards(root)[0].property("item").toVariant()
+    root.setProperty("selectedId", item["id"])
+    qapp.processEvents()
+    preview = root.findChild(QQuickItem, "detailPreview")
+    expected = item["thumb"] if root.devicePixelRatio() <= 1 else item["full"]
+    assert preview.property("source") == QUrl(expected)
+    window.hide()
+    qapp.processEvents()
+    assert preview.property("source").isEmpty()
+    window.show()
+    qapp.processEvents()
+    assert preview.property("source") == QUrl(expected)
+
+
+def test_favorite_star_and_filter(window, qapp):
+    root = window.root
+    card = _wait_cards(root)[0]
+    record_id = card.property("item").toVariant()["id"]
+    badge = card.findChild(QQuickItem, "favoriteBadge")
+    star = badge.findChild(QQuickItem, "favoriteStar")
+    button = root.findChild(QQuickItem, "favoritesFilter")
+    assert button.property("iconName") == "star-white"
+    pos = badge.mapToScene(badge.boundingRect().center()).toPoint()
+    QTest.mouseMove(root, pos)
+    QTest.qWait(80)
+    assert badge.isVisible() and star.property("name") == "star-white"
+    _click(root, badge, Qt.MouseButton.LeftButton)
+    QTest.mouseMove(root, QPoint(10, 10))
+    QTest.qWait(150)
+    _click(root, button, Qt.MouseButton.LeftButton)
+    QTest.qWait(150)
+    assert button.property("iconName") == "star-yellow"
+    assert root.property("records")[0]["id"] == record_id
+    assert len(root.property("records")) == 1
+    card = _wait_cards(root)[0]
+    badge = card.findChild(QQuickItem, "favoriteBadge")
+    assert not card.property("hovered")
+    assert badge.isVisible()
+    assert badge.findChild(QQuickItem, "favoriteStar").property("name") == "star-yellow"
+    _click(root, badge, Qt.MouseButton.LeftButton)
+    QTest.qWait(150)
+    assert root.property("records") == []

@@ -5,7 +5,7 @@
 再对 ``build_capture()`` 的成图做像素断言 —— 用户报告的「功能有、但不能正常使用」
 这类缺陷，几乎都只在「几何 → 渲染 → 烘焙」的整条链路上才暴露。
 
-覆盖矩阵：12 个工具 × {四方向几何、零拖拽、1 像素拖拽、命中/选中/移动、
+覆盖矩阵：15 个工具 × {四方向几何、零拖拽、1 像素拖拽、命中/选中/移动、
 resize 手柄、撤销/重做}，另有 arrow/line/rect/ellipse/mosaic/blur/spotlight
 的像素级断言，以及用户报告的「左下 → 右上画成横线」回归用例。
 
@@ -13,7 +13,7 @@ resize 手柄、撤销/重做}，另有 arrow/line/rect/ellipse/mosaic/blur/spot
 
 * **向量语义**（line/arrow）保留「起点 → 终点」的真实顺序；
 * **矩形语义**（rect/ellipse/redact/mosaic/blur/spotlight）归一成 topLeft/bottomRight；
-* **自由笔迹**（pen/highlight）持续追加路径点；
+* **自由笔迹**（pen/highlight/blur_brush）持续追加路径点；
 * **单击落点**（text 跟随落点、number 跟随光标）。
 """
 
@@ -39,10 +39,10 @@ _SIZE = (900, 700)
 _W, _H = _SIZE
 
 TOOLS = ("rect", "ellipse", "arrow", "line", "pen", "highlight",
-         "text", "number", "mosaic", "blur", "redact", "spotlight")
+         "text", "number", "mosaic", "blur", "blur_brush", "frosted", "gel", "redact", "spotlight")
 VECTOR_KINDS = ("line", "arrow")
-FREEHAND_KINDS = ("pen", "highlight")
-RECT_KINDS = ("rect", "ellipse", "redact", "mosaic", "blur", "spotlight")
+FREEHAND_KINDS = ("pen", "highlight", "blur_brush")
+RECT_KINDS = ("rect", "ellipse", "redact", "mosaic", "blur", "frosted", "gel", "spotlight")
 #: 支持「两次点击式」绘制的工具（点落点 → 移动拉长 → 再点收尾）
 ANCHOR_KINDS = VECTOR_KINDS + RECT_KINDS
 
@@ -942,7 +942,7 @@ def test_click_placed_tools_expose_no_resize_handles(overlay, kind):
     assert shape.handles() == [], f"{kind} 不该有缩放手柄"
 
 
-@pytest.mark.parametrize("kind", ("mosaic", "blur", "spotlight", "redact"))
+@pytest.mark.parametrize("kind", ("mosaic", "blur", "spotlight", "redact", "blur_brush", "frosted", "gel"))
 def test_overlay_preview_matches_the_baked_output(overlay, kind):
     """所见即所得：覆盖层预览与 build_capture() 烘焙出来的像素必须完全一致。
 
@@ -1274,3 +1274,81 @@ def test_all_tools_can_be_selected_by_keyboard(overlay):
         overlay.set_tool("")
         assert _key(overlay, key) is True, f"{tool} 没有快捷键"
         assert overlay.tool == tool
+
+
+def test_blur_brush_follows_bent_stroke(overlay):
+    overlay.set_tool("blur_brush")
+    overlay._on_style_changed("brush_size", 36)
+    overlay.on_press(QPointF(100, 100), 0)
+    overlay.on_move(QPointF(400, 100), 0)
+    overlay.on_move(QPointF(400, 400), 0)
+    overlay.on_release(QPointF(400, 400), 0)
+    image = _bake(overlay)
+    assert _changed(image, overlay.frozen, (200, 88, 300, 112)) > 1000
+    assert _changed(image, overlay.frozen, (390, 200, 410, 300)) > 1000
+    assert _changed(image, overlay.frozen, (130, 130, 360, 360)) == 0
+    assert Shape.from_dict(overlay.shapes[0].to_dict()).style.brush_size == 36
+
+
+@pytest.mark.parametrize("kind", ["frosted", "gel"])
+def test_glass_is_local_deterministic_and_adjustable(overlay, kind):
+    image = _bake_one(overlay, kind, (100, 100), (400, 250))
+    assert image == _bake(overlay)
+    assert _changed(image, overlay.frozen, (0, 0, 90, 300)) == 0
+    assert _changed(image, overlay.frozen, (120, 125, 380, 225)) > 20000
+    overlay.shapes[0].style.blur_radius = 3
+    assert _bake(overlay) != image
+    if kind == "gel":
+        assert image.pixel(100, 100) == overlay.frozen.pixel(100, 100)
+
+
+def test_editor_mask_menu_and_sliders(settings, theme):
+    from snapforge.ui.editor import EditorWindow
+
+    window = EditorWindow(_background(), settings, theme)
+    try:
+        assert list(window._mask_actions) == [
+            "mosaic", "blur", "blur_brush", "frosted", "gel", "redact"]
+        assert "spotlight" in window._tool_buttons
+        assert "blur" not in window._tool_buttons and "redact" not in window._tool_buttons
+        for name in window._mask_actions:
+            window._mask_actions[name].trigger()
+            assert window.canvas.tool == name
+            assert window._tool_buttons["mosaic"].isChecked()
+        assert window.canvas.style.fill_opacity == 100
+        window._select_tool("blur_brush")
+        window._mask_rows["brush_size"].slider.setValue(48)
+        window._mask_rows["blur_radius"].slider.setValue(25)
+        window._select_tool("gel")
+        window._mask_rows["blur_radius"].slider.setValue(8)
+        window._select_tool("blur_brush")
+        assert window.canvas.style.brush_size == 48
+        assert window.canvas.style.blur_radius == 25
+        window._select_tool("mosaic")
+        window._mask_rows["block"].slider.setValue(16)
+        assert window.canvas.style.block == 16
+    finally:
+        window.close()
+
+
+@pytest.mark.parametrize("selected", [False, True])
+def test_cursor_jump_repaints_old_and_new_regions(overlay, monkeypatch, selected):
+    """从左上跳到右下时，放大镜翻边，十字线只在框选前贯穿屏幕。"""
+    from PySide6.QtCore import QPoint
+    from snapforge.ui.overlay.capture_overlay import OverlayWindow
+
+    if not selected:
+        overlay.selection = None
+    window = OverlayWindow(overlay, overlay.monitors[0])
+    overlay.windows = [window]
+    updates = []
+    monkeypatch.setattr(window, "update", updates.append)
+    overlay.cursor_image_pos = (40, 40)
+    overlay.on_move(QPointF(_W - 40, _H - 40))
+    dirty, = updates
+    for x, y in [(40, 40), (_W - 40, _H - 40)]:
+        assert dirty.contains(window._magnifier_rect(x, y).center().toPoint())
+        assert dirty.contains(QPoint(x, _H // 2)) == (not selected)
+        assert dirty.contains(QPoint(_W // 2, y)) == (not selected)
+    assert not dirty.contains(QPoint(_W // 2, _H // 2))
+    window.close()

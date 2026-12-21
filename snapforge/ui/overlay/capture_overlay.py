@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import (QPoint, QPointF, QRect, QRectF, QSizeF, Qt, QTimer,
                             Signal)
 from PySide6.QtGui import (QBrush, QColor, QCursor, QFont, QFontMetrics, QImage,
-                           QKeyEvent, QLinearGradient, QPainter, QPainterPath, QPen)
+                           QKeyEvent, QLinearGradient, QPainter, QPainterPath, QPen, QRegion)
 from PySide6.QtWidgets import QWidget
 
 from ...core.annotate import Shape, ShapeRenderer, Style, apply_shapes, normalize_rect
@@ -48,6 +48,7 @@ class CaptureMode:
 _HANDLE_SIZE = 8          # 手柄边长（逻辑像素）
 _HANDLE_HIT = 12          # 手柄命中半径（逻辑像素）
 _MIN_SELECTION = 2        # 最小选区（图像像素）
+_MAGNIFIER_INFO_HEIGHT = 34.0
 _MAGNIFIER_CELLS = (17, 11)   # 放大镜显示的源像素格数（奇数，便于中心对齐）
 
 #: 支持「两次点击式」（click-move-click）绘制的工具。
@@ -56,7 +57,7 @@ _MAGNIFIER_CELLS = (17, 11)   # 放大镜显示的源像素格数（奇数，便
 #: 与「按住拖」是等价的手感。画笔/荧光笔是连续笔迹、序号/文字是单击落点，
 #: 都不参与（拖拽才是它们的唯一手势）。
 _ANCHOR_TOOLS = frozenset({
-    "rect", "ellipse", "line", "arrow", "redact", "mosaic", "blur", "spotlight",
+    "rect", "ellipse", "line", "arrow", "redact", "mosaic", "blur", "frosted", "gel", "spotlight",
 })
 
 #: 判定「形状是否太退化、不该提交」的最小尺寸（图像像素）。
@@ -375,22 +376,12 @@ class OverlayWindow(QWidget):
         painter.setPen(QPen(QColor("#F2F2F7")))
         painter.drawText(badge, int(Qt.AlignmentFlag.AlignCenter), text)
 
-    def _draw_magnifier(self, painter: QPainter) -> None:
-        overlay = self.overlay
-        if not overlay.show_magnifier or overlay.cursor_image_pos is None:
-            return
-        if overlay.tool is not None:
-            return
-        cx, cy = overlay.cursor_image_pos
-        frozen = overlay.frozen
-        if not (0 <= cx < frozen.width() and 0 <= cy < frozen.height()):
-            return
-
-        zoom = max(2, int(overlay.magnifier_zoom))
+    def _magnifier_rect(self, cx: int, cy: int) -> QRectF:
+        zoom = max(2, int(self.overlay.magnifier_zoom))
         cells_x, cells_y = _MAGNIFIER_CELLS
         panel_w = cells_x * zoom / self.dpr
         panel_h = cells_y * zoom / self.dpr
-        info_h = 34.0
+        info_h = _MAGNIFIER_INFO_HEIGHT
         margin = 18.0
 
         cursor_local = self.from_image(QPointF(cx, cy))
@@ -403,8 +394,42 @@ class OverlayWindow(QWidget):
         x = max(8.0, x)
         y = max(8.0, y)
 
-        panel = QRectF(x, y, panel_w, panel_h)
-        self._rounded_panel(painter, QRectF(x, y, panel_w, panel_h + info_h), 10)
+        return QRectF(x, y, panel_w, panel_h + info_h)
+
+    def cursor_region(self, position: tuple[int, int] | None) -> QRegion:
+        """在每块屏幕的逻辑坐标中分别计算十字线和放大镜，保留不相连的窄带。"""
+        region = QRegion()
+        if position is None:
+            return region
+        overlay = self.overlay
+        if overlay.selection is None and overlay.show_crosshair:
+            local = self.from_image(QPointF(*position))
+            if 0 <= local.y() <= self.height():
+                region |= QRect(0, int(local.y()) - 2, self.width(), 5)
+            if 0 <= local.x() <= self.width():
+                region |= QRect(int(local.x()) - 2, 0, 5, self.height())
+        if overlay.show_magnifier and overlay.tool is None:
+            panel = self._magnifier_rect(*position).toAlignedRect()
+            region |= panel.adjusted(-2, -2, 2, 2)
+        return region.intersected(self.rect())
+
+    def _draw_magnifier(self, painter: QPainter) -> None:
+        overlay = self.overlay
+        if not overlay.show_magnifier or overlay.cursor_image_pos is None:
+            return
+        if overlay.tool is not None:
+            return
+        cx, cy = overlay.cursor_image_pos
+        frozen = overlay.frozen
+        if not (0 <= cx < frozen.width() and 0 <= cy < frozen.height()):
+            return
+
+        bounds = self._magnifier_rect(cx, cy)
+        info_h = _MAGNIFIER_INFO_HEIGHT
+        panel = bounds.adjusted(0, 0, 0, -info_h)
+        x, y, panel_w, panel_h = panel.getRect()
+        cells_x, cells_y = _MAGNIFIER_CELLS
+        self._rounded_panel(painter, bounds, 10)
 
         # 源区域（以光标为中心）
         half_x = cells_x // 2
@@ -635,6 +660,7 @@ class CaptureOverlay(QWidget):
     def start(self, mode: str = CaptureMode.REGION, *, delay: int = 0) -> None:
         """冻结屏幕并显示遮罩。``delay`` 为倒计时秒数（0 = 立即）。"""
         self._mode = mode
+        self._finished = False
         if delay > 0:
             self._run_countdown(delay)
             return
@@ -883,6 +909,9 @@ class CaptureOverlay(QWidget):
         self._finished = True
         self._teardown()
         self.finished.emit(capture, action)
+        # 延时重拍会复用当前控制器；其余会话在事件回调结束后销毁。
+        if action != "restart-delay":
+            self.deleteLater()
 
     def _teardown(self) -> None:
         self._started = False
@@ -897,6 +926,10 @@ class CaptureOverlay(QWidget):
             self.toolbar.hide()
             self.toolbar.deleteLater()
             self.toolbar = None
+        # 渲染器和毛玻璃预览也持有大图，不能等 Python 回收信号引用环。
+        self.renderer.source = None
+        self._blur_cache = None
+        self._blur_cache_key = None
         self.frozen = QImage()
         self.hide()
 
@@ -975,25 +1008,6 @@ class CaptureOverlay(QWidget):
             if local.isEmpty():
                 continue
             window.update(local.toRect().adjusted(-2, -2, 2, 2))
-
-    def _cursor_dirty_rect(self) -> QRectF | None:
-        """光标移动时的脏矩形（图像坐标）；返回 None 表示必须整屏重绘。
-
-        两种情况无法局部化：
-
-        * **还没框选**（``selection is None``）—— 此时画的是贯穿整屏的十字辅助线，
-          它随光标移动会擦掉/画出横竖两条整行整列，脏区域几乎等于全屏；
-        * 光标位置未知。
-
-        已经框选之后，光标移动只影响放大镜（贴在光标旁边的一个小面板），此时
-        十字线不再绘制，局部重绘是安全的。
-        """
-        if self.selection is None or self.cursor_image_pos is None:
-            return None
-        cx, cy = self.cursor_image_pos
-        # 放大镜面板最大外延：panel_w/panel_h + 信息条 34 + 间距 18，取 220 保险
-        reach = 220.0
-        return QRectF(cx - reach, cy - reach, reach * 2, reach * 2)
 
     def _shape_dirty_rect(self) -> QRectF | None:
         """绘制标注时的脏矩形：上一次与这一次的活动形状**含描边外扩**的并集。
@@ -1206,6 +1220,7 @@ class CaptureOverlay(QWidget):
         self.notify_repaint()
 
     def on_move(self, point: QPointF, modifiers: int = 0) -> None:
+        previous = self.cursor_image_pos
         self.cursor_image_pos = (int(point.x()), int(point.y()))
         shift = bool(modifiers & int(Qt.KeyboardModifier.ShiftModifier.value))
         control = bool(modifiers & int(Qt.KeyboardModifier.ControlModifier.value))
@@ -1223,7 +1238,11 @@ class CaptureOverlay(QWidget):
             if monitor is not None and monitor.index != self._last_monitor_index:
                 self._last_monitor_index = monitor.index
             self._update_cursor_shape(point)
-            self.notify_repaint(self._cursor_dirty_rect())
+            if previous != self.cursor_image_pos:
+                for window in self.windows:
+                    dirty = window.cursor_region(previous) | window.cursor_region(self.cursor_image_pos)
+                    if not dirty.isEmpty():
+                        window.update(dirty)
             return
 
         if self._drag == "select":
@@ -1413,7 +1432,8 @@ class CaptureOverlay(QWidget):
         if self.tool is not None:
             cursor = Qt.CursorShape.CrossCursor
         for window in self.windows:
-            window.setCursor(cursor)
+            if window.cursor().shape() != cursor:
+                window.setCursor(cursor)
 
     def _update_hover_window(self, position: tuple[int, int]) -> None:
         if not self.settings.capture.auto_detect_window or self.selection is not None:
@@ -1552,9 +1572,10 @@ class CaptureOverlay(QWidget):
         if tool == "redact":
             # 用户手册承诺「一块**不透明**色」，而 Style 默认 fill_opacity=45%
             # 会让底下的内容依然可读 —— 「色块遮挡」就白给了。
-            style.fill_opacity = 100
+            style.fill_opacity = round(style.opacity * 100 / 255)
+            style.fill_color = style.color
         shape = Shape(kind=tool, style=style)
-        if tool in ("pen", "highlight", "text", "number"):
+        if tool in ("pen", "highlight", "blur_brush", "text", "number"):
             # 自由笔迹只放**一个**起点，之后持续追加；文字/序号是单击落点。
             # 曾经统一放两个相同的点，导致：画笔多出一个重叠手柄、
             # 「点一下」就成为一个零长度的「合法」形状（看不见却进列表）。
@@ -1578,7 +1599,7 @@ class CaptureOverlay(QWidget):
         shape = self.active_shape
         if shape is None:
             return
-        if shape.kind in ("pen", "highlight"):
+        if shape.kind in ("pen", "highlight", "blur_brush"):
             if not shape.points or (shape.points[-1] - point).manhattanLength() > 1.2:
                 shape.points.append(QPointF(point))
             return
@@ -1630,7 +1651,7 @@ class CaptureOverlay(QWidget):
     def _shape_is_valid(self, shape: Shape) -> bool:
         if shape.kind in ("text", "number"):
             return True
-        if shape.kind in ("pen", "highlight"):
+        if shape.kind in ("pen", "highlight", "blur_brush"):
             # 自由笔迹至少要有两个点，并且真的走出了一段距离；
             # 否则「点一下」会往标注列表里塞一个看不见的零长度形状。
             if len(shape.points) < 2:
@@ -2000,7 +2021,7 @@ class CaptureOverlay(QWidget):
     _STYLE_CASTS = {
         "color": str, "fill_color": str,
         "width": int, "opacity": int, "font_size": int,
-        "fill_opacity": int, "block": int, "blur_radius": int, "corner_radius": int,
+        "fill_opacity": int, "block": int, "brush_size": int, "blur_radius": int, "corner_radius": int,
         "fill": bool, "bold": bool, "italic": bool, "shadow": bool,
         "text_outline": bool, "text_background": bool,
         "arrow_style": str, "number_style": str, "font_family": str,
@@ -2037,6 +2058,8 @@ class CaptureOverlay(QWidget):
             setattr(self.selected_shape.style, key, typed)
             if key == "color":
                 self.selected_shape.style.fill_color = typed
+            if key == "opacity" and self.selected_shape.kind == "redact":
+                self.selected_shape.style.fill_opacity = round(typed * 100 / 255)
 
         if self.toolbar is not None:
             self.toolbar.update_style_display(self.style)
